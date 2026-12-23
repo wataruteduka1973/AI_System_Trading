@@ -72,7 +72,7 @@ packages = ["app"]
 addopts = "-ra --strict-markers"
 testpaths = ["tests"]
 markers = [
-  "postgres: needs a dedicated PostgreSQL via WORKER_TEST_DATABASE_URL; CI's worker-storage job runs exactly these (-m postgres)",
+  "postgres: needs a dedicated PostgreSQL via WORKER_TEST_DATABASE_URL; skipped without it (-m postgres selects them locally)",
 ]
 
 [tool.ruff]

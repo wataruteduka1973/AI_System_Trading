@@ -13,10 +13,12 @@
 その時点で存在するロガー(`app.main` など、import 時に作られるもの)がすべて無効になり、
 以降のテストでは、`configure_logging` でハンドラーを付け直しても、何も出力されない。
 
-CI では、DB を使うテスト(`worker-storage`)と、使わないテスト(`backend`)を別のジョブで流すため、
+当時の CI は、DB を使うテスト(`worker-storage`)と、使わないテスト(`backend`)を別のジョブで流していたため、
 同じセッションで混ざることがなく、気づけなかった。
 
 ## 守ること
+
+- CI の `worker-storage` は、全テストを 1 つのセッションで流す。ジョブを分け直さない。
 
 - プロセス内で Alembic を動かすコードは、`fileConfig(..., disable_existing_loggers=False)` で呼ぶ
   (`tests/test_alembic_logging.py` が、`env.py` の呼び出しを検査する)。

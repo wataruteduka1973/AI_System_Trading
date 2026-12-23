@@ -231,13 +231,8 @@ python scripts/test_in_docker.py -k ledger -x # pytestの引数を渡せる
 未適用のDBに対してWorkerは候補処理を開始せず、安全なエラーを出して終了します。
 
 試験は **空の専用PostgreSQLデータベース**（名前は `worker_test_` で始める）で実行します。
-運用の `DATABASE_URL` は使わず、`WORKER_TEST_DATABASE_URL` に専用DBの接続先を設定して、
-`ci.yml`の`worker-storage`ジョブと同じ順序で次を実行します（`test_migrations_roundtrip.py`が
-最初に空のDBを受け取り空のDBへ戻す前提のため、この順序が必要です）。
-
-```powershell
-python -m pytest tests/test_migrations_roundtrip.py tests/test_notification_models.py tests/test_deliver_notifications.py tests/test_worker_leases_postgres.py tests/test_worker_lease_contracts.py tests/test_worker_pages.py tests/test_worker_runner_postgres.py
-```
+運用の `DATABASE_URL` は使わず、`WORKER_TEST_DATABASE_URL` に専用DBの接続先を設定して、`python -m pytest` を実行します
+(CIの`worker-storage`ジョブと同じです。DBの無い環境でも、下の「Dockerで」の方法なら準備は要りません)。
 
 `test_worker_runner_postgres.py` は指定したDBの名前に `_runner_<乱数>` を付けた
 使い捨てDBを自動作成・削除するため、指定するDB自体は空である必要はありますが、
@@ -348,11 +343,12 @@ tests/                       # 自動テスト
 
 Pull Requestと`main`へのPushで、`.github/workflows/ci.yml`が次の6ジョブを実行します。
 
-- **backend**: Ruff lint/format、mypy（既定 + Windows用分岐）、pytest（DB不要分）
-- **worker-storage**: 使い捨てPostgreSQL上でmigration往復試験とWorker/Outbox関連の統合試験
+- **backend**: Ruff lint/format、mypy（既定 + Windows用分岐）
+- **worker-storage**: 使い捨てPostgreSQLを立てて、**全テスト**(DBが必要なものも、不要なものも)を1回で実行。
+  分けて実行すると、混ぜたときだけ出る不具合を見逃すため。名前は、`main`の保護が参照しているので変えていません
 - **secret-scan**: gitleaksによるsecretの混入検出(現在のファイルのみ)
 - **frontend**: ESLint、Vitest、本番ビルド
-- **cross-platform**: macOSとWindowsで、pytest(DB不要分)とフロントエンドのVitest・本番ビルド(上の3ジョブはLinux)
+- **cross-platform**: macOSとWindowsで、pytest(DB不要分)(上のジョブはLinux。フロントエンドはOSに依存しないので`frontend`だけで確認)
 - **dependency-audit**: ロックした依存関係の既知脆弱性スキャン(`pip-audit`)。**`backend`とは別ジョブ**です。
   新しく公表された脆弱性は今回の変更と関係がなく、`backend`の最初のステップに置くと、全PRのlint・型検査・テストの結果が見えなくなるためです(2026-11-07)。
   マージの必須条件にはしません。見つかったら、`requirements-lock.txt`の該当の版を上げます。

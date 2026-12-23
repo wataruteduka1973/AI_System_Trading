@@ -325,7 +325,7 @@ flowchart LR
 |---|---|---|
 | 静的解析 | `ruff check .`、`ruff format --check .`、`mypy`(`pyproject.toml`、対象 `app` `scripts`) | |
 | Python テスト | `pytest`(既定は DB 不要のもの) | MagicMock/monkeypatch 中心の単体テスト |
-| 実 PostgreSQL テスト | `pytest -m postgres`(`WORKER_TEST_DATABASE_URL` が必要) | `worker_test_*` の使い捨て DB を作成→Alembic で migrate→終了時に DROP。CI の worker-storage ジョブが実行 |
+| 実 PostgreSQL テスト | `pytest -m postgres`(`WORKER_TEST_DATABASE_URL` が必要) | `worker_test_*` の使い捨て DB を作成→Alembic で migrate→終了時に DROP。CI の worker-storage ジョブが、DB の要らないテストと一緒に全テストを実行 |
 | フロント | `cd frontend && npm run lint && npx tsc -b && npx vitest run && npm run build` | vitest + jsdom |
 | 参照ドキュメントの鮮度 | `pytest tests/test_reference_docs.py` / `python scripts/generate_reference_docs.py --check` | API/DB リファレンスが古いと失敗 |
 | 完了条件 | [../quality/definition-of-done.md](../quality/definition-of-done.md) | |

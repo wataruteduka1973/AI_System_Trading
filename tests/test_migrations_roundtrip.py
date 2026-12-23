@@ -6,9 +6,8 @@ preservation (see test_worker_leases_postgres.py for the 0004<->0005 data round-
 it only checks that every upgrade/downgrade step in the chain executes without error and
 that "downgrade to base" actually leaves the database empty (no leftover objects).
 
-Runs first in the worker-storage CI job (before the other worker_test_* files) so it
-starts from, and returns, a genuinely empty database -- the same precondition the other
-files in that job already rely on.
+Like the other worker_test_* files, it needs an empty database and leaves it empty, so they
+can all run in one session.
 """
 
 import os
