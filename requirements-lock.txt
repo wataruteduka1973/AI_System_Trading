@@ -144,7 +144,7 @@ py-serializable==2.1.0
     # via cyclonedx-python-lib
 pycparser==3.0 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
     # via cffi
-pycryptodome==3.24.0
+pycryptodome==4.8.0
     # via python-binance
 pydantic==2.14.3
     # via
