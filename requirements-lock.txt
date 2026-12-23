@@ -56,7 +56,7 @@ defusedxml==0.7.1
     # via py-serializable
 fastapi==0.142.4
     # via ai-system-trading (pyproject.toml)
-filelock==4.2.9
+filelock==4.7.0
     # via cachecontrol
 frozenlist==1.8.0
     # via
