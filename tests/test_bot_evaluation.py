@@ -124,42 +124,6 @@ def test_evaluate_bot_on_latest_bar_holds_when_no_candles_exist() -> None:
     assert result == {"action": "hold", "reason": "no_candles"}
 
 
-def test_evaluate_bot_on_latest_bar_is_idempotent_for_an_already_processed_candle() -> None:
-    """Regression test for the execution-loop task: before this guard existed,
-    calling this function twice for the same still-latest candle would reach
-    `db.commit()` a second time and raise an uncaught IntegrityError against
-    `uq_signal_idempotency` -- see the function's own docstring."""
-    db = MagicMock()
-    bot = _bot()
-    bot_run = _bot_run(bot_id=bot.id)
-    candle = _candle(instrument_id=bot.instrument_id, timeframe=bot.timeframe)
-    account = TradingAccount(
-        id=uuid4(), workspace_id=bot.workspace_id, mode="paper", base_currency="JPY"
-    )
-    instrument = _instrument(id=bot.instrument_id)
-    db.get.side_effect = [account, instrument]
-    existing_signal = Signal(
-        id=uuid4(),
-        workspace_id=bot.workspace_id,
-        bot_run_id=bot_run.id,
-        candle_id=candle.id,
-        strategy_version_id=bot.strategy_version_id,
-        action="buy",
-        rationale={},
-        input_checksum="x",
-    )
-    # db.scalar call order: _exchange_code_for_connection, then the
-    # already-processed guard's Signal lookup.
-    db.scalar.side_effect = ["binance", existing_signal]
-    db.scalars.return_value = [candle]  # list(db.scalars(...)) -- no .all() call in this path
-
-    result = evaluate_bot_on_latest_bar(db, bot, bot_run)
-
-    assert result == {"action": "already_processed", "signal_id": existing_signal.id}
-    db.add.assert_not_called()  # no second Signal row attempted
-    db.commit.assert_called_once_with()  # the (empty) cycle's single commit
-
-
 # ---- strategy selection (docs/plans/paper-trading-live-data.md Unit 2) ----
 
 
@@ -327,44 +291,6 @@ _DONCHIAN_STOP = {
 }
 
 
-@pytest.mark.parametrize("actual_state", ["running", "paused"])
-def test_a_reached_stop_closes_the_whole_position_at_the_stop_before_the_signal(
-    monkeypatch: pytest.MonkeyPatch, actual_state: str
-) -> None:
-    from app.models.audit import AuditLog
-    from app.trading.application import order_flow
-
-    placed: list[order_flow.PlaceOrderCommand] = []
-    monkeypatch.setattr(order_flow, "place_order", lambda db, command, **kw: placed.append(command))
-    db = MagicMock()
-    bot = _bot(actual_state=actual_state)
-    position = _held_long("95", _OPENED)
-    db.get.side_effect = [
-        TradingAccount(
-            id=uuid4(), workspace_id=bot.workspace_id, mode="paper", base_currency="JPY"
-        ),
-        _instrument(id=bot.instrument_id),
-        RiskProfileVersion(id=bot.risk_profile_version_id),
-        StrategyVersion(id=bot.strategy_version_id, definition=_DONCHIAN_STOP),
-    ]
-    # _exchange_code_for_connection, already-processed guard, the stop check's position.
-    db.scalar.side_effect = ["binance", None, position]
-    db.scalars.return_value = [  # newest first, as the query returns them
-        _bar(1, "99", "101", "94", "96"),  # too little history for a signal -> "hold"
-        _bar(0, "100", "100", "100", "100"),
-    ]
-
-    result = evaluate_bot_on_latest_bar(db, bot, _bot_run(bot_id=bot.id))
-
-    assert result["action"] == "hold"
-    [command] = placed
-    assert (command.side, command.quantity) == ("sell", Decimal("1"))
-    assert command.stop_price == Decimal("95")
-    assert command.stop_fill_price == Decimal("95")
-    audits = [c.args[0] for c in db.add.call_args_list if isinstance(c.args[0], AuditLog)]
-    assert [a.action for a in audits] == ["protective_exit.stop_loss"]
-
-
 def _enter_long(
     monkeypatch: pytest.MonkeyPatch,
     definition: dict,
@@ -435,98 +361,6 @@ def test_a_signal_only_strategy_never_records_a_stop(monkeypatch: pytest.MonkeyP
     definition = {k: v for k, v in _DONCHIAN_STOP.items() if k != "exit_policy"}
     position = _enter_long(monkeypatch, definition)
     assert position.stop_price is None
-
-
-def test_an_entry_cycle_commits_once_and_every_stage_defers_to_that_commit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from types import SimpleNamespace
-
-    flags: list[object] = []
-
-    def intent(db, c, **kw):
-        flags.append(kw.get("commit"))
-        return SimpleNamespace(id=uuid4())
-
-    def place(db, c, **kw):
-        flags.append(kw.get("commit"))
-        return SimpleNamespace(id=uuid4())
-
-    seen: list[MagicMock] = []
-    _enter_long(monkeypatch, _DONCHIAN_STOP, place_order=place, seen_db=seen, create_intent=intent)
-
-    assert flags == [False, False]
-    db = seen[0]
-    db.commit.assert_called_once_with()
-    db.rollback.assert_not_called()
-
-
-def test_a_failure_after_the_signal_rolls_the_whole_cycle_back(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Regression for the per-stage commits: the Signal used to be committed before the
-    order was placed, so a failing order left the candle marked processed and the
-    entry was never retried."""
-    from app.trading.application.order_flow import OrderFlowError
-
-    def failing_place(db, c, **kw):
-        raise OrderFlowError("market_price_unavailable", "no candle")
-
-    seen: list[MagicMock] = []
-    with pytest.raises(OrderFlowError):
-        _enter_long(monkeypatch, _DONCHIAN_STOP, place_order=failing_place, seen_db=seen)
-
-    db = seen[0]
-    db.commit.assert_not_called()
-    db.rollback.assert_called_once_with()
-
-
-def test_an_entry_blocked_by_an_active_halt_is_an_outcome_not_an_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`place_order` raises on a halted entry; raising here would roll the whole cycle back and
-    retry it on every poll until the halt lifts."""
-    from types import SimpleNamespace
-
-    from app.trading.application import bot_evaluation, order_flow
-
-    decision = SimpleNamespace(
-        id=uuid4(), outcome="allow", reason_code=None,
-        rule_results={"quantity_calculation": {"stop_distance": "5"}},
-    )  # fmt: skip
-    monkeypatch.setattr(
-        bot_evaluation,
-        "evaluate_signal",
-        lambda *args: SimpleNamespace(decision=decision, approved_quantity=Decimal("1")),
-    )
-    monkeypatch.setattr(order_flow, "entry_blocked_by_halt", lambda *a, **k: True)
-    intent = MagicMock()
-    place = MagicMock()
-    monkeypatch.setattr(order_flow, "create_order_intent", intent)
-    monkeypatch.setattr(order_flow, "place_order", place)
-
-    db = MagicMock()
-    bot = _bot()
-    db.get.side_effect = [
-        TradingAccount(
-            id=uuid4(), workspace_id=bot.workspace_id, mode="paper", base_currency="JPY"
-        ),
-        _instrument(id=bot.instrument_id),
-        RiskProfileVersion(id=bot.risk_profile_version_id),
-        StrategyVersion(id=bot.strategy_version_id, definition=_DONCHIAN_STOP),
-        RiskProfileVersion(id=bot.risk_profile_version_id),
-    ]
-    db.scalar.side_effect = ["binance", None, None, None]
-    bars = [_bar(i, c, c, c, c) for i, c in enumerate(["100"] * 4 + ["101"])]
-    db.scalars.return_value = list(reversed(bars))
-
-    result = evaluate_bot_on_latest_bar(db, bot, _bot_run(bot_id=bot.id))
-
-    assert result["action"] == "halted"
-    intent.assert_not_called()
-    place.assert_not_called()
-    db.commit.assert_called_once_with()  # the signal and the decision are kept
-    db.rollback.assert_not_called()
 
 
 def test_the_locks_are_synced_once_per_new_bar_with_the_bots_risk_profile(

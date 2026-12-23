@@ -194,12 +194,3 @@ def test_the_ledger_and_snapshot_queries_are_bounded_by_the_release() -> None:
     assert "account_snapshot.captured_at >=" in str(db.scalar.call_args_list[0].args[0])
     assert "occurred_at >" not in sql[1]  # without `since`, the whole history
     assert "captured_at >=" not in str(db.scalar.call_args_list[1].args[0])
-
-
-def test_a_streak_ignores_trades_before_the_release() -> None:
-    """Counting stops at the release: the losses before it are not this bot's streak any more."""
-    account = TradingAccount(id=uuid4())
-    db = MagicMock()
-    db.scalars.return_value.all.return_value = [Decimal(-1), Decimal(-2)]  # after the release
-
-    assert risk_gate._consecutive_losses(db, account, since=NOW) == 2

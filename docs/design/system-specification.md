@@ -330,6 +330,8 @@ flowchart LR
 | 参照ドキュメントの鮮度 | `pytest tests/test_reference_docs.py` / `python scripts/generate_reference_docs.py --check` | API/DB リファレンスが古いと失敗 |
 | 完了条件 | [../quality/definition-of-done.md](../quality/definition-of-done.md) | |
 
+取引の中心(評価サイクル・Risk Gate・損切り・停止・緊急停止)は、モックではなく実 DB で確かめる(`tests/test_trading_cycle_postgres.py`)。実 DB の準備は `tests/postgres_support.py` を使う。
+
 テストの書き方の作法: 実 DB テストはテストごとにテーブルを TRUNCATE するか、アサーションの範囲をテストが作った行に限定する(モジュール間のデータ漏れを避ける)。`ck_connection_secret_state`(verified の接続は `secret_ref` など必須)などの CHECK 制約はテストデータにも効く。`order` 系の行があると Alembic の downgrade 前に TRUNCATE が要る。
 
 ## 12. 運用の入口(スクリプト)
