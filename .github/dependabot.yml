@@ -4,16 +4,26 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
-    # These pairs pin each other to one exact version (pydantic 2.13.5 needs pydantic-core==2.46.5;
-    # psycopg[binary] 3.3.8 needs psycopg-binary==3.3.8), and requirements-lock.txt holds both as
-    # separate lines. A pull request that bumps only one of them makes the lock unresolvable and
-    # breaks every CI install (#146 on 2026-11-08, #154 on 2026-11-08). Grouped, they move together.
+    # Minor and patch updates arrive as one pull request a week instead of one per package:
+    # requirements-lock.txt is edited a line at a time, and separate pull requests were both noisy
+    # and able to break it. The first matching group wins.
+    #
+    # The pairs come first so their major updates move together too. They pin each other to one
+    # exact version (pydantic 2.13.5 needs pydantic-core==2.46.5; psycopg[binary] 3.3.8 needs
+    # psycopg-binary==3.3.8), and a pull request bumping only one breaks every CI install
+    # (#146 and #154 on 2026-11-08).
     groups:
       pydantic:
         patterns: ["pydantic", "pydantic-core"]
       psycopg:
         patterns: ["psycopg", "psycopg-binary"]
+      python-minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
