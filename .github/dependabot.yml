@@ -4,11 +4,15 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
-    ignore:
-      # pydantic pins this to one exact version (pydantic 2.13.5 needs ==2.46.5). A PR that
-      # bumps it alone makes requirements-lock.txt unresolvable and breaks every CI install
-      # (2026-11-08, #146). It moves together with pydantic.
-      - dependency-name: "pydantic-core"
+    # These pairs pin each other to one exact version (pydantic 2.13.5 needs pydantic-core==2.46.5;
+    # psycopg[binary] 3.3.8 needs psycopg-binary==3.3.8), and requirements-lock.txt holds both as
+    # separate lines. A pull request that bumps only one of them makes the lock unresolvable and
+    # breaks every CI install (#146 on 2026-11-08, #154 on 2026-11-08). Grouped, they move together.
+    groups:
+      pydantic:
+        patterns: ["pydantic", "pydantic-core"]
+      psycopg:
+        patterns: ["psycopg", "psycopg-binary"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
