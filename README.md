@@ -14,7 +14,7 @@ AIモデルとテクニカル分析指標を利用し、複数の取引所にま
 - PostgreSQL 16以上
 - Git
 
-Windows・macOS・Linux で動きます(CI で 3 つの OS のテストを実行しています。`docs/plans/cross-platform.md`)。
+Windows・Linux で動きます(CI でテストしています)。macOS 向けの起動スクリプトもありますが、CI では確かめていません(`docs/plans/cross-platform.md`)。
 このREADMEのコマンドは PowerShell で書いています。macOS / Linux(bash・zsh)では、次のように読み替えてください。
 
 | Windows(PowerShell) | macOS / Linux |
@@ -220,7 +220,7 @@ python scripts/test_in_docker.py -k ledger -x # pytestの引数を渡せる
   (DBテストは、空でないDBを拒否するため)。ホストのPostgreSQLとは、ポートも中身も衝突しません。
 - 依存は`requirements-lock.txt`の版で入ります。`.env`や秘密情報はイメージに入りません(`.dockerignore`)。
 - 他のコマンドも、同じ環境で流せます: `docker compose -f docker-compose.test.yml run --rm --build tests ruff check .`
-- macOSは、Dockerでは確かめられません(Dockerが動かすのはLinuxです)。CIのmacOSジョブが担います。
+- macOSは、Dockerでは確かめられません(Dockerが動かすのはLinuxです)。CIでも実行していないので、Macで使う前には手元で確かめてください。
 
 ### Worker DB基盤の統合試験（開発者向け）
 
@@ -347,7 +347,7 @@ Pull Requestと`main`へのPushで、`.github/workflows/ci.yml`が次の6ジョ�
   分けて実行すると、混ぜたときだけ出る不具合を見逃すため。名前は、`main`の保護が参照しているので変えていません
 - **secret-scan**: gitleaksによるsecretの混入検出(現在のファイルのみ)
 - **frontend**: ESLint、Vitest、本番ビルド
-- **cross-platform**: macOSとWindowsで、pytest(DB不要分)(上のジョブはLinux。フロントエンドはOSに依存しないので`frontend`だけで確認)
+- **cross-platform**: Windowsで、pytest(DB不要分)(上のジョブはLinux。フロントエンドはOSに依存しないので`frontend`だけで確認)
 - **dependency-audit**: ロックした依存関係の既知脆弱性スキャン(`pip-audit`)。**`backend`とは別ジョブ**です。
   新しく公表された脆弱性は今回の変更と関係がなく、`backend`の最初のステップに置くと、全PRのlint・型検査・テストの結果が見えなくなるためです(2026-11-07)。
   マージの必須条件にはしません。見つかったら、`requirements-lock.txt`の該当の版を上げます。
@@ -363,8 +363,8 @@ Pull Requestと`main`へのPushで、`.github/workflows/ci.yml`が次の6ジョ�
 #### mainの保護(推奨)
 
 `main`のCIが赤いままマージされ、約半日壊れたままになったことがあります(2026-11-08)。
-Settings → Branches(または`gh api`)で、次の4つ+macOS/Windowsの成功をマージの条件にしてください:
-`backend`、`worker-storage`、`frontend`、`secret-scan`、`cross-platform (macos-latest)`、`cross-platform (windows-latest)`。
+Settings → Branches(または`gh api`)で、次の成功をマージの条件にしてください:
+`backend`、`worker-storage`、`frontend`、`secret-scan`、`cross-platform (windows-latest)`。
 `dependency-audit`は、条件に含めません。
 
 DependabotがGitHub ActionsとPython依存関係の更新を週次で確認します。
