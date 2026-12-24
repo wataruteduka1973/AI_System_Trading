@@ -378,6 +378,21 @@ class PureRiskResult:
     reason_code: str | None
 
 
+def _mark_over_normal(results: dict[str, object], name: str) -> None:
+    """The check is over the normal (initial) limit, so it denies the order, but not over the
+    hard one, so `passed` stays True: `passed` is what raises a trading halt."""
+    rule = results[name]
+    assert isinstance(rule, dict)
+    rule["over_normal"] = True
+
+
+def refused_the_order(rule: object) -> bool:
+    """Whether this entry of `rule_results` is a reason the order was denied."""
+    return isinstance(rule, dict) and (
+        rule.get("passed") is False or rule.get("over_normal") is True
+    )
+
+
 def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
     """conservative-v1's threshold checks (08_取引アルゴリズムとリスク初期値.md§4/§5),
     given a `RiskState`. Caller (`evaluate_signal`) is responsible for the
@@ -387,7 +402,6 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
     instrument = state.instrument
     results: dict[str, object] = {"equity": {"passed": True, "value": str(state.equity)}}
     hard_breach = False
-    initial_breach = False
 
     stress_adjusted_stop = state.stop_distance + state.expected_slippage + state.fee_buffer_per_unit
 
@@ -470,7 +484,7 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
     if loss_pct > _decimal(rules, "risk_per_trade_hard"):
         hard_breach = True
     elif loss_pct > _decimal(rules, "risk_per_trade"):
-        initial_breach = True
+        _mark_over_normal(results, "per_trade_loss")
 
     # --- all-open risk ---
     all_open_pct = (
@@ -486,7 +500,7 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
     if all_open_pct > _decimal(rules, "all_open_risk_limit_hard"):
         hard_breach = True
     elif all_open_pct > _decimal(rules, "all_open_risk_limit"):
-        initial_breach = True
+        _mark_over_normal(results, "all_open_risk")
 
     # --- daily / weekly loss ---
     for label, window_equity, limit_key, limit_key_hard in (
@@ -504,7 +518,7 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
         if loss_pct_window > _decimal(rules, limit_key_hard):
             hard_breach = True
         elif loss_pct_window > _decimal(rules, limit_key):
-            initial_breach = True
+            _mark_over_normal(results, label)
 
     # --- peak drawdown ---
     if state.peak_equity is None or state.peak_equity <= 0:
@@ -518,7 +532,7 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
         if dd_pct > _decimal(rules, "peak_drawdown_limit_hard"):
             hard_breach = True
         elif dd_pct > _decimal(rules, "peak_drawdown_limit"):
-            initial_breach = True
+            _mark_over_normal(results, "peak_drawdown")
 
     # --- consecutive losses ---
     results["consecutive_losses"] = {
@@ -528,7 +542,7 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
     if state.consecutive_losses > int(rules["consecutive_loss_limit_hard"]):
         hard_breach = True
     elif state.consecutive_losses > int(rules["consecutive_loss_limit"]):
-        initial_breach = True
+        _mark_over_normal(results, "consecutive_losses")
 
     # --- reward/risk: not applicable (decided 2026-10-06) ---
     # Entries carry a stop but no fixed profit target: live strategies exit on their own
@@ -554,7 +568,7 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
         if state.minutes_since_last_order < Decimal(rules["min_order_interval_minutes_hard"]):
             hard_breach = True
         elif state.minutes_since_last_order < Decimal(rules["min_order_interval_minutes"]):
-            initial_breach = True
+            _mark_over_normal(results, "order_interval")
 
     # --- data delay ---
     delay_seconds = (state.now - state.latest_candle_close_time).total_seconds()
@@ -566,7 +580,7 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
     if delay_bars > Decimal(rules["max_data_delay_bars_hard"]):
         hard_breach = True
     elif delay_bars > Decimal(rules["max_data_delay_bars"]):
-        initial_breach = True
+        _mark_over_normal(results, "data_delay")
 
     # --- Binance-specific re-checks (defense in depth; order_flow.py also enforces
     #     no-short structurally) ---
@@ -595,6 +609,9 @@ def _evaluate_conservative_v1(state: RiskState) -> PureRiskResult:
         if prospective_notional > btc_cap:
             hard_breach = True
 
+    initial_breach = any(
+        isinstance(rule, dict) and rule.get("over_normal") for rule in results.values()
+    )
     if hard_breach or initial_breach:
         outcome = "deny"
         approved_quantity: Decimal | None = None

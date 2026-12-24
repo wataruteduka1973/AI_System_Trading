@@ -199,3 +199,16 @@ def test_round_prices_and_quantities_are_printed_as_plain_numbers() -> None:
     )
 
     assert shown == "BTCUSDT 100 @ 60000"
+
+
+def test_the_report_counts_why_orders_were_refused_at_the_normal_limit(world, run) -> None:
+    world.breakout(ended=datetime.now(UTC) - BAR * 3)  # three bars late: the limit is two
+    world.start()
+    world.run.started_at = world.last_close - timedelta(minutes=1)
+    world.db.commit()
+    assert world.evaluate()["action"] == "denied"
+
+    code, out = run(report)
+
+    assert code == 0, out
+    assert "refused by the Risk Gate: data_delay 1" in out

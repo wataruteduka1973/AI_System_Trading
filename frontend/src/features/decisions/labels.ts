@@ -37,7 +37,7 @@ export const checkLabel: Record<string, string> = {
   order_interval: '前の注文から間隔が短すぎる',
   data_delay: 'データが遅れている',
   quantity_calculation: '注文量が小さすぎる(資金に対して最小の数量に届かない)',
-  binance_btc_holding_cap: 'BTCの保有上限を超える',
+  binance_btc_holding_cap: 'その銘柄の持ち高の上限を超える',
   equity: '資産を算出できない',
   reward_risk: '損益比が基準に届かない',
 }

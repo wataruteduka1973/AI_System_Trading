@@ -57,6 +57,7 @@ from app.trading.application.live_strategies import (
     resolve_live_strategy,
 )
 from app.trading.application.paper_parity import find_unevaluated_bars
+from app.trading.application.risk_gate import refused_the_order
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -130,11 +131,7 @@ def _load_bot(db: Session, bot: TradingBot, now: datetime) -> BotData | None:
         .join(Signal, Signal.id == RiskDecision.signal_id)
         .where(Signal.bot_run_id.in_(run_ids), RiskDecision.outcome == "deny")
     ).all():
-        refused.update(
-            rule
-            for rule, result in rule_results.items()
-            if isinstance(result, dict) and result.get("passed") is False
-        )
+        refused.update(rule for rule, result in rule_results.items() if refused_the_order(result))
 
     return BotData(
         bot=bot,

@@ -35,6 +35,7 @@ from app.models.audit import AuditLog
 from app.models.market_data import Candle
 from app.models.strategy import BotRun, RiskDecision, Signal, TradingBot, TradingHalt
 from app.models.trading import Fill, OrderIntent, TradeOrder
+from app.trading.application.risk_gate import refused_the_order
 
 MAX_PAGE_SIZE = 200
 OUTCOMES = ("hold", "ordered", "closed", "denied", "halted", "paused")
@@ -80,11 +81,13 @@ class DecisionPage:
 
 
 def failed_checks(rule_results: dict[str, object]) -> list[FailedCheck]:
-    """The checks of a risk decision that did not pass, with their figures."""
+    """The checks that made the Risk Gate deny, over the normal limit or the hard one, with their
+    figures."""
     failed = []
     for name, result in rule_results.items():
-        if isinstance(result, dict) and result.get("passed") is False:
-            failed.append(FailedCheck(name, {k: v for k, v in result.items() if k != "passed"}))
+        if isinstance(result, dict) and refused_the_order(result):
+            figures = {k: v for k, v in result.items() if k not in ("passed", "over_normal")}
+            failed.append(FailedCheck(name, figures))
     return failed
 
 
