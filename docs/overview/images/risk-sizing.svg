@@ -27,7 +27,7 @@
 
   <rect x="40" y="220" width="820" height="70" rx="10" fill="#e6f7ef" stroke="#12a36b"/>
   <text x="450" y="248" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#0b6b47">買う量 = 上の計算結果 と、次の「上限」のうち、いちばん小さいもの</text>
-  <text x="450" y="274" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#0b6b47">上限: ① 1注文は使える現金の10%まで　② 持ち高の合計は資金の25%まで(BTC)　③ 全建玉の想定損失は資金の1.5%まで</text>
+  <text x="450" y="274" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#0b6b47">上限: ① 1注文は使える現金の10%まで　② 全建玉の想定損失は資金の1.5%まで(持ち高が資金の25%を超える注文は拒否)</text>
 
   <text x="450" y="325" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#4a5b72">実際には ① の「現金の10%」が先に効くことが多く、損切りまで下がっても、損失は資金の0.2%前後に収まります。</text>
 </svg>
