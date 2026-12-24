@@ -234,11 +234,10 @@ python scripts/test_in_docker.py -k ledger -x # pytestの引数を渡せる
 運用の `DATABASE_URL` は使わず、`WORKER_TEST_DATABASE_URL` に専用DBの接続先を設定して、`python -m pytest` を実行します
 (CIの`worker-storage`ジョブと同じです。DBの無い環境でも、下の「Dockerで」の方法なら準備は要りません)。
 
-`test_worker_runner_postgres.py` は指定したDBの名前に `_runner_<乱数>` を付けた
-使い捨てDBを自動作成・削除するため、指定するDB自体は空である必要はありますが、
-テスト終了後に自動で片付きます。他のファイルはDDL作成とmigrationのdowngrade/upgradeを行い、
-既存テーブルがあるDBを拒否します。再実行には新しい空の専用DBを用意してください
-（このファイルはDBを自動削除しません）。
+各テストファイルは、空のDBを受け取り、終了時にスキーマごと削除して空に戻すので、続けて何度でも実行できます
+(途中で強制終了した場合は、DBを作り直してください)。表があるDBや、名前が `worker_test_` で始まらないDBは拒否します。
+`test_worker_runner_postgres.py` は、指定したDBの名前に `_runner_<乱数>` を付けた使い捨てDBを、テストごとに作って削除します。
+共通の準備は `tests/postgres_support.py` にあります。
 環境変数がない場合、PostgreSQL統合試験はskipされます（合格を意味しません）。
 Worker本体の単体試験（signal処理、リビジョン確認、公平な巡回ロジック）は
 `tests/test_worker_main.py` / `tests/test_worker_runner.py` にあり、DB不要で通常の

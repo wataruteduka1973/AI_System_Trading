@@ -8,7 +8,6 @@ fixtures and fakes instead of duplicating schema setup.
 # ruff: noqa: F811  (test functions intentionally shadow imported pytest fixtures by name)
 
 import asyncio
-import os
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -27,6 +26,8 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
+import postgres_support
+from postgres_support import migrate
 from test_worker_leases_postgres import (  # noqa: F401  (reused as pytest fixtures/helpers)
     candle_count,
     context,
@@ -35,11 +36,7 @@ from test_worker_leases_postgres import (  # noqa: F401  (reused as pytest fixtu
     seed,
 )
 
-TEST_URL = os.environ.get("WORKER_TEST_DATABASE_URL")
-pytestmark = [
-    pytest.mark.postgres,
-    pytest.mark.skipif(not TEST_URL, reason="Requires dedicated WORKER_TEST_DATABASE_URL"),
-]
+pytestmark = postgres_support.marks
 
 
 @pytest.fixture
@@ -53,7 +50,7 @@ def engine():
     other tests either -- each test gets its own throwaway `<name>_runner_<random>` database,
     created and dropped around the test.
     """
-    base_url = make_url(TEST_URL)
+    base_url = make_url(postgres_support.TEST_URL)
     if not (base_url.database or "").startswith("worker_test_"):
         pytest.fail("Refusing non-test database; name must start with worker_test_")
     target_database = f"{base_url.database}_runner_{uuid4().hex[:8]}"

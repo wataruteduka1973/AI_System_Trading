@@ -2,59 +2,23 @@
 outbox, halt and bot counts come out right. Opt-in like the other postgres tests: needs an EMPTY
 dedicated worker_test_* database, and leaves it empty."""
 
-import os
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from app.models.audit import OutboxEvent, SystemEvent
 from app.models.strategy import TradingHalt
 from app.models.workspace import Workspace
 from app.monitoring.system_status import build_system_status
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.orm import sessionmaker
 
-TEST_URL = os.environ.get("WORKER_TEST_DATABASE_URL")
-pytestmark = [
-    pytest.mark.postgres,
-    pytest.mark.skipif(not TEST_URL, reason="Requires dedicated WORKER_TEST_DATABASE_URL"),
-]
-ROOT = Path(__file__).resolve().parents[1]
+import postgres_support
 
-
-def _migrate(engine, revision, downgrade=False) -> None:
-    config = Config(str(ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(ROOT / "alembic"))
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        (command.downgrade if downgrade else command.upgrade)(config, revision)
+pytestmark = postgres_support.marks
 
 
 @pytest.fixture(scope="module")
 def sessions():
-    url = make_url(TEST_URL)
-    if not (url.database or "").startswith("worker_test_"):
-        pytest.fail("Refusing non-test database; name must start with worker_test_")
-    engine = create_engine(url, connect_args={"connect_timeout": 5})
-    with engine.connect() as connection:
-        if connection.scalar(
-            text(
-                "SELECT count(*) FROM information_schema.tables "
-                "WHERE table_schema NOT IN ('pg_catalog','information_schema')"
-            )
-        ):
-            pytest.fail("Refusing a non-empty test database; use a fresh worker_test_* database")
-    _migrate(engine, "head")
-    yield sessionmaker(engine, autoflush=False, expire_on_commit=False)
-    _migrate(engine, "base", downgrade=True)
-    with engine.connect() as connection:
-        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
-        connection.commit()
-    engine.dispose()
+    yield from postgres_support.scratch_sessions()
 
 
 def _status(db, workspace_id, now):

@@ -4,14 +4,10 @@ workspace sees, the filters, the summary, the latest job and the bots on each ga
 a gap queues. Opt-in like the other postgres tests: needs an EMPTY dedicated worker_test_*
 database, and leaves it empty."""
 
-import os
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from app.market_data.application import gap_reports
 from app.market_data.application import use_cases as market_data_application
 from app.market_data.application.use_cases import MarketDataApplicationError
@@ -28,55 +24,17 @@ from app.models.market_data import BackfillJob, MarketDataGap
 from app.models.trading import TradingAccount
 from app.models.workspace import Workspace
 from app.trading.application.paper_provisioning import create_approved_bot
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import select, text
 
-TEST_URL = os.environ.get("WORKER_TEST_DATABASE_URL")
-pytestmark = [
-    pytest.mark.postgres,
-    pytest.mark.skipif(not TEST_URL, reason="Requires dedicated WORKER_TEST_DATABASE_URL"),
-]
-ROOT = Path(__file__).resolve().parents[1]
+import postgres_support
+
+pytestmark = postgres_support.marks
 START = datetime(2026, 9, 7, 0, 0, tzinfo=UTC)
-
-
-def _migrate(engine, revision, downgrade=False) -> None:
-    config = Config(str(ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(ROOT / "alembic"))
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        (command.downgrade if downgrade else command.upgrade)(config, revision)
 
 
 @pytest.fixture(scope="module")
 def sessions():
-    url = make_url(TEST_URL)
-    if not (url.database or "").startswith("worker_test_"):
-        pytest.fail("Refusing non-test database; name must start with worker_test_")
-    engine = create_engine(url, connect_args={"connect_timeout": 5})
-    with engine.connect() as connection:
-        if connection.scalar(
-            text(
-                "SELECT count(*) FROM information_schema.tables "
-                "WHERE table_schema NOT IN ('pg_catalog','information_schema')"
-            )
-        ):
-            pytest.fail("Refusing a non-empty test database; use a fresh worker_test_* database")
-    _migrate(engine, "head")
-    yield sessionmaker(engine, autoflush=False, expire_on_commit=False)
-    with engine.begin() as connection:
-        connection.execute(
-            text(
-                "TRUNCATE fx.workspace, fx.instrument, fx.market_data_gap, fx.outbox_event, "
-                "fx.system_event CASCADE"
-            )
-        )
-    _migrate(engine, "base", downgrade=True)
-    with engine.connect() as connection:
-        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
-        connection.commit()
-    engine.dispose()
+    yield from postgres_support.scratch_sessions()
 
 
 def _instrument(db, exchange_code, symbol):

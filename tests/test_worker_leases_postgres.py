@@ -5,7 +5,6 @@ The fixture exercises only the 0005 downgrade, before writing any new checkpoint
 """
 
 import asyncio
-import os
 import subprocess
 import sys
 import time
@@ -18,8 +17,6 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from app.exchanges.types import CandlePoint, timeframe_delta
 from app.market_data.application.execute_page import ExecuteMarketDataPage
 from app.market_data.infrastructure.leases import FeedKey, LeaseLost, LeaseStore, WorkRef
@@ -31,25 +28,15 @@ from app.market_data.infrastructure.models import (
 from app.market_data.infrastructure.page_access import PageAccess
 from app.market_data.infrastructure.pages import PageStore
 from app.models.market_data import BackfillJob, Candle, MarketDataSubscription
-from sqlalchemy import create_engine, func, select, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-TEST_URL = os.environ.get("WORKER_TEST_DATABASE_URL")
-pytestmark = [
-    pytest.mark.postgres,
-    pytest.mark.skipif(not TEST_URL, reason="Requires dedicated WORKER_TEST_DATABASE_URL"),
-]
+import postgres_support
+from postgres_support import migrate
+
+pytestmark = postgres_support.marks
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def migrate(engine, revision, downgrade=False):
-    config = Config(str(ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(ROOT / "alembic"))
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        (command.downgrade if downgrade else command.upgrade)(config, revision)
 
 
 def seed(connection, status="queued", enabled=True):
@@ -94,18 +81,7 @@ def seed(connection, status="queued", enabled=True):
 
 @pytest.fixture(scope="module")
 def engine():
-    url = make_url(TEST_URL)
-    if not (url.database or "").startswith("worker_test_"):
-        pytest.fail("Refusing non-test database; name must start with worker_test_")
-    engine = create_engine(url, connect_args={"connect_timeout": 5})
-    with engine.connect() as connection:
-        if connection.scalar(
-            text(
-                "SELECT count(*) FROM information_schema.tables "
-                "WHERE table_schema NOT IN ('pg_catalog','information_schema')"
-            )
-        ):
-            pytest.fail("Refusing a non-empty test database; use a fresh worker_test_* database")
+    engine = postgres_support.empty_test_engine()
     try:
         migrate(engine, "20260825_0004")
         with engine.begin() as connection:
@@ -151,6 +127,7 @@ def engine():
             assert connection.scalar(text("SELECT count(*) FROM fx.candle")) == 1
         yield engine
     finally:
+        postgres_support.drop_schema(engine)
         engine.dispose()
 
 
@@ -345,7 +322,7 @@ from app.market_data.infrastructure.pages import PageStore
 from app.market_data.application.execute_page import ExecuteMarketDataPage
 import app.market_data.infrastructure.pages as pages_module
 from test_worker_leases_postgres import FixtureSecrets, FixtureCandles
-engine = create_engine({TEST_URL!r})
+engine = create_engine({postgres_support.TEST_URL!r})
 leases = LeaseStore(sessionmaker(engine, autoflush=False, expire_on_commit=False))
 pages = PageStore(leases, PageAccess(FixtureSecrets(), binance=FixtureCandles()), page_size=3)
 work = WorkRef(FeedKey(UUID('{work.feed.workspace_id}'), UUID('{work.feed.instrument_id}'), '1m'),
@@ -831,7 +808,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.market_data.infrastructure.leases import FeedKey, WorkRef, LeaseStore
-engine = create_engine({TEST_URL!r})
+engine = create_engine({postgres_support.TEST_URL!r})
 store = LeaseStore(sessionmaker(engine), lease_seconds=1)
 work = WorkRef(FeedKey(UUID('{work.feed.workspace_id}'), UUID('{work.feed.instrument_id}'), '1m'),
                'backfill', UUID('{work.id}'))
@@ -872,7 +849,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from app.market_data.infrastructure.leases import FeedKey, WorkRef, LeaseStore
-engine = create_engine({TEST_URL!r})
+engine = create_engine({postgres_support.TEST_URL!r})
 store = LeaseStore(sessionmaker(engine))
 work = WorkRef(FeedKey(UUID('{work.feed.workspace_id}'), UUID('{work.feed.instrument_id}'), '1m'),
                'backfill', UUID('{work.id}'))

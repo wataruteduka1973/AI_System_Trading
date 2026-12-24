@@ -10,29 +10,13 @@ Like the other worker_test_* files, it needs an empty database and leaves it emp
 can all run in one session.
 """
 
-import os
-from pathlib import Path
-
 import pytest
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import text
 
-TEST_URL = os.environ.get("WORKER_TEST_DATABASE_URL")
-pytestmark = [
-    pytest.mark.postgres,
-    pytest.mark.skipif(not TEST_URL, reason="Requires dedicated WORKER_TEST_DATABASE_URL"),
-]
-ROOT = Path(__file__).resolve().parents[1]
+import postgres_support
+from postgres_support import migrate
 
-
-def migrate(engine, revision, downgrade=False):
-    config = Config(str(ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(ROOT / "alembic"))
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        (command.downgrade if downgrade else command.upgrade)(config, revision)
+pytestmark = postgres_support.marks
 
 
 def non_system_table_count(connection) -> int:
@@ -51,13 +35,8 @@ def non_system_table_count(connection) -> int:
 
 @pytest.fixture(scope="module")
 def engine():
-    url = make_url(TEST_URL)
-    if not (url.database or "").startswith("worker_test_"):
-        pytest.fail("Refusing non-test database; name must start with worker_test_")
-    engine = create_engine(url, connect_args={"connect_timeout": 5})
-    with engine.connect() as connection:
-        if non_system_table_count(connection):
-            pytest.fail("Refusing a non-empty test database; use a fresh worker_test_* database")
+    """Empty and not migrated: the test below runs the migrations itself."""
+    engine = postgres_support.empty_test_engine()
     try:
         yield engine
     finally:
