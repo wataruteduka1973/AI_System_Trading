@@ -112,14 +112,15 @@ jobs:
       - name: Build
         run: npm run build
 
-  # The jobs above run on Linux. The app is also run on a Mac and on Windows
-  # (docs/plans/cross-platform.md), where the launcher, process handling and file permissions differ.
-  # The frontend is not repeated here: it does not depend on the operating system.
+  # The jobs above run on Linux. The app is also run on Windows (docs/plans/cross-platform.md),
+  # where the launcher, process handling and file permissions differ. macOS is not run here: its
+  # hosted runners often could not be acquired, so the job was removed (2026-12-24). The job name
+  # includes the matrix value, and branch protection requires `cross-platform (windows-latest)`.
   cross-platform:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

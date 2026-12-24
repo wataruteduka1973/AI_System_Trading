@@ -5,7 +5,7 @@
 The same locked dependency versions as CI, every test including the PostgreSQL ones, in one
 session (CI runs them in separate jobs). The database is created empty for each run and removed
 afterwards: the PostgreSQL tests refuse a database that already holds rows. Needs Docker; macOS is
-not testable this way (Docker runs Linux), the macOS CI job covers it.
+not testable this way (Docker runs Linux), and CI does not run it either.
 """
 
 import shutil

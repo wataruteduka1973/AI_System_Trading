@@ -57,3 +57,15 @@ Worker の終了シグナル(`SIGTERM`/`SIGBREAK`)、DB・取引所・暗号化�
   (端末が無い)。利用者の Mac / 実際のサーバーで、初回に確認する。
 - systemd・launchd への登録手順は、このリポジトリでは用意しない(サーバーの準備と一緒に行う)。
   再起動ループのスクリプトだけを、どちらからも呼べる形で置く。
+
+## macOS の CI を外した(2026-12-24)
+
+GitHub の macOS の実行機が確保できず、`cross-platform (macos-latest)` が打ち切られて失敗表示になることが
+続いた。利用者の判断で、まず `main` の必須チェックから外し、その後ジョブ自体を削除した。
+
+- macOS 向けのコード(`start-local.sh`、`scripts/unix/`、`start_local.py` の POSIX 分岐)は残す。POSIX の
+  分岐は Linux の CI で実行される。
+- **macOS での動作は、以後どこでも確かめていない。** Mac で使う前に、手元で `python -m pytest` と
+  `./start-local.sh --check` を実行する。
+- 戻す場合は、`ci.yml` の matrix に `macos-latest` を足す。
+
