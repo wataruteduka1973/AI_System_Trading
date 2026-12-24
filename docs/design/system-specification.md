@@ -195,6 +195,7 @@ flowchart TB
 
 - 損切り価格は**最初のエントリーで 1 回だけ**設定する: `fill_price − stop_distance`(`_entry_stop_price`、ロング)。ピラミッディングしても動かさない。`trading_position.stop_price`(Alembic `20261002_0010`)に保存。
 - 判定は**次の足から**。足の安値が損切り価格以下なら決済。足の**始値が損切り価格より下**(窓開け)なら始値で約定(`_stop_exit_price`)。決済注文は `client_order_id` 接頭辞 `stop-`、`close_reason` は損切り。
+- **損切りは取引所に置く注文ではなく、評価の一部。** `actual_state` が `running`/`paused` の Bot だけが確認する。`stopped`(緊急停止で建玉を残した場合を含む)・`failed`、または Worker が止まっている間は、建玉があっても決済されない。
 - 利確・トレーリングは実装しない(検証で不採用 — `docs/plans/rolling-walk-forward.md`)。
 
 ### 4.4 逆シグナルと「ドテン」
@@ -207,17 +208,21 @@ flowchart TB
 
 ### 5.1 ルール値(`CONSERVATIVE_V1_RULES`)
 
-| ルール | 初期値(超過で deny) | hard(超過で deny+halt) |
-|---|---|---|
-| `risk_per_trade`(1 取引の想定損失/資産) | 0.005 | 0.02 |
-| `all_open_risk_limit`(全建玉の想定損失合計) | 0.015 | 0.05 |
-| `daily_loss_limit` | 0.02 | 0.05 |
-| `weekly_loss_limit` | 0.04 | 0.08 |
-| `peak_drawdown_limit` | 0.05 | 0.10 |
-| `consecutive_loss_limit` | 3 | 7 |
-| `min_reward_risk` | 2.0 | 1.0 |
-| `min_order_interval_minutes` | 15 | 1 |
-| `max_data_delay_bars` | 2 | 5 |
+| ルール | 初期値(超過で deny) | hard | halt になる条件 |
+|---|---|---|---|
+| `risk_per_trade`(1 取引の想定損失/資産) | 0.005 | 0.02 | ならない |
+| `all_open_risk_limit`(全建玉の想定損失合計) | 0.015 | 0.05 | ならない |
+| `daily_loss_limit` | 0.02 | 0.05 | hard 超過(`daily_loss_dd_limit`) |
+| `weekly_loss_limit` | 0.04 | 0.08 | hard 超過(同上) |
+| `peak_drawdown_limit` | 0.05 | 0.10 | **初期値超過でロック**(`peak_drawdown_limit`)。hard 超過は `daily_loss_dd_limit` も |
+| `consecutive_loss_limit` | 3 | 7 | **初期値超過(4 連敗)でロック**(`consecutive_loss_limit`) |
+| `min_reward_risk` | 2.0 | 1.0 | 判定に使わない |
+| `min_order_interval_minutes` | 15 | 1 | ならない |
+| `max_data_delay_bars` | 2 | 5 | hard 超過(`data_delay`) |
+
+> **`rule_results[...].passed` は hard の基準**で付く(空売り・保有上限を除く)。初期値だけを超えた deny
+> (`reason_code=initial_threshold_breach`)では、`passed=false` の検査が 1 つも無い。そのため、判断の履歴と
+> `report_paper_performance.py` の拒否の内訳には、どの項目だったかが出ない(2026-12 時点の制限)。
 
 取引所別: Binance `stop_atr_multiplier=2.0`・`stop_spread_multiplier=3.0`・`fee_rate=0.001`・`order_limit_pct_of_available=0.10`・`btc_holding_cap_pct_of_equity=0.25`。OANDA `leverage_cap=3.0`・ATR 倍率 1.5。
 
@@ -238,7 +243,8 @@ quantity             = floor_to_step_size( min(raw, exposure_limit, broker_limit
 - `expected_slippage` は `instrument_spread` の bid/ask から(Binance=spread×1.0、OANDA=spread×0.5。行が無ければ 0)。`fee_buffer_per_unit` は Binance=価格×0.1%、OANDA=0。
 - `quantity ≤ 0` または `min_quantity` 未満なら deny(`hard_limit_breach`)。`quantity < raw_quantity` なら `allow_with_adjustment`。
 - 既存建玉の想定損失(`existing_open_risk`)は**現在の含み損で近似**する(損切り価格まで下がった損失そのものではない)。
-- 保有上限・連敗・DD・日次/週次損失・発注間隔・データ遅延・Binance 固有(空売り禁止、BTC 保有 25% 上限)は `rule_results` に個別の `passed` と数値で残る。`reason_code`: `hard_limit_breach`/`initial_threshold_breach`/`binance_no_short` ほか。
+- 保有上限・連敗・DD・日次/週次損失・発注間隔・データ遅延・Binance 固有(空売り禁止、保有 25% 上限)は `rule_results` に個別の `passed` と数値で残る。
+- 保有上限(`binance_btc_holding_cap`。名前は BTC だが、**Binance の全銘柄**に適用)は、数量を減らさず、超えたら deny。`reason_code`: `hard_limit_breach`/`initial_threshold_breach`/`binance_no_short` ほか。
 - `equity ≤ 0` は評価の手前で deny。
 
 ### 5.3 取引停止(halt)
@@ -247,14 +253,14 @@ quantity             = floor_to_step_size( min(raw, exposure_limit, broker_limit
 
 | `reason_code` | 検知 | 範囲 | 解除 |
 |---|---|---|---|
-| `data_delay` | Risk Gate(足の遅れが `max_data_delay_bars` 超) | Bot | データ回復で 1 段ずつ自動(`deescalate_one_step`) |
-| `daily_loss_dd_limit` | Risk Gate(日次・週次損失・DD の hard 超過) | 口座/Bot | 基準内に戻れば 1 段ずつ自動 |
+| `data_delay` | Risk Gate(足の遅れが `max_data_delay_bars` の hard 超) | Bot | 回復後、次に Risk Gate を呼んだときに 1 段ずつ自動(`deescalate_one_step`) |
+| `daily_loss_dd_limit` | Risk Gate(日次・週次損失・DD の hard 超過) | 口座 | 同上 |
 | `consecutive_loss_limit` | `risk_locks.sync_lock_halts`(毎足) | 口座 | **Owner が直接解除。解除時点から数え直す** |
 | `peak_drawdown_limit` | 同上 | 口座 | 同上(ピークも解除後の資産だけで測る) |
 | `ledger_mismatch` | `ledger_check`(通知 Worker が 5 分ごと) | 口座(`emergency_stopped`) | 直した上で Owner。解除時に照合を再実行し、まだ不整合なら **409** |
 | `user_emergency_stop` | `emergency_stop`(API/`scripts/emergency_stop.py`) | Bot/ワークスペース | Owner のみ。Bot は停止のまま |
 
-- 有効な halt の `level >= entry_halted` は、**新規/増加の注文だけ**を止める。決済(損切り・反対売買・緊急決済)は通る。`place_order` も同じ判定を持つ(Risk Gate を通らない経路の防波堤)。
+- 有効な halt の `level >= entry_halted` は、**新規/増加の注文だけ**を止める。決済(損切り・反対売買・緊急決済)は通る(ただし損切りを確認するのは、動いている Bot だけ — §4.3)。`place_order` も同じ判定を持つ(Risk Gate を通らない経路の防波堤)。
 - 連敗・DD を**自動解除しない**理由: 練習で一時的に戻っても、戦略が信頼できる状態に戻ったとは言えないため(`risk_locks` の docstring、`docs/plans/lock-halts.md`)。
 - 緊急停止は `emergency_stop_bot` / `emergency_stop_workspace`。オプションで建玉を成行決済(`emergency-close-`)し、Bot を `stopped` にする。
 - halt の発生・段階変更は `publish_system_event` で通知(§8)。
@@ -262,7 +268,7 @@ quantity             = floor_to_step_size( min(raw, exposure_limit, broker_limit
 ## 6. 注文・約定・台帳(`order_flow.py`)
 
 - `create_order_intent` → `place_order`。**ペーパーは完全に自前のシミュレーション**: 取引所へは何も送らない。注文は即 `submitted` → 同期的に約定する。
-- 約定価格: 銘柄の**最新確定足の終値**(シグナルを出した足の終値と一致する)。手数料: Binance は約定代金×0.1%。スリッページは `instrument_spread` から見積もる(§5.2)。
+- 約定価格: 銘柄の**最新確定足の終値**(損切りは `stop_fill_price` = 損切り価格か、窓開けの始値)に、`expected_slippage`(§5.2)を**不利な方向に**加えたもの(買いは高く、売りは安く)。spread の記録が無ければ終値と一致する。手数料: Binance は約定代金×0.1%。
 - `trading_position`: 口座×銘柄で未決済 1 行。OANDA は**ネット**(`side` が long/short で入れ替わる。超過約定は 1 回で反転)、Binance は**ロングのみ**(保有を超える売りは `OrderFlowError("short_not_supported")`)。
 - 約定ごとに `ledger_transaction` + `ledger_entry`(約定代金・手数料・実現損益)を書き、`account_snapshot` を追記(`account_valuation.record_account_snapshot`)。`TradeOrder.status` の遷移は `order_status_history` に残る。
 - 資産(equity) = 現金残高 + 保有の含み損益(最新確定足の終値)。`account_valuation.value_account` が唯一の算出元(Risk Gate・Bot 管理画面・照合が同じ値を使う)。
