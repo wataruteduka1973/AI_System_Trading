@@ -8,7 +8,7 @@
 | 読む人 | 入口 |
 |---|---|
 | まず全体を知りたい | [システムの全体像](overview/01-system-overview.md) → [トレードロジックの説明](overview/02-trading-logic.md) |
-| 開発する | [システム仕様書](design/system-specification.md)、[APIリファレンス](design/api/reference.md)、[DBリファレンス](design/database/schema-reference.md) |
+| 開発する | [確認とテストの手順](development/testing.md)、[システム仕様書](design/system-specification.md)、[APIリファレンス](design/api/reference.md)、[DBリファレンス](design/database/schema-reference.md) |
 | 判断の背景を知りたい | [設計判断(ADR)](decisions/0002-binance-cross-margin-adoption.md)、[計画書の一覧](plans/README.md) |
 
 ```{toctree}
@@ -30,6 +30,15 @@ design/database/schema-reference
 design/modules/*
 design/database/durable-market-data-worker
 quality/definition-of-done
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: 開発の手順
+
+development/testing
+development/dependencies-and-release
+development/local-data
 ```
 
 ```{toctree}

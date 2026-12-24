@@ -1,232 +1,72 @@
-# Current and target architecture
+# 設計の原則(モジュール構造と依存の向き)
 
-## Status and scope
+このファイルは、守るべき構造の原則を定める。**いま何がどう動いているか**は、ここには書かない。
+[システム仕様書](../design/system-specification.md)(プロセス構成、コードの配置、処理の流れ)と、
+コードから自動生成する [API](../design/api/reference.md)・[DB](../design/database/schema-reference.md) のリファレンスを参照する。
+機能ごとの経緯と受け入れ条件は `docs/plans/` にある(このファイルの原則を上書きしない)。
 
-This document is the architecture source of truth for the current modular-monolith phase.
-It distinguishes implemented runtime behavior from the intended target structure. Feature plans in
-`docs/plans/` describe delivery sequencing but do not override the boundaries defined here.
+## 安全の境界
 
-**Not fully current (last substantially updated 2026-09-16).** Horizon4-lite backtest
-(`app/trading/application/{risk_gate,order_flow,trading_halt,backtest_replay}.py`, ADR 0003) and
-Horizon5 groups A/D/E (OIDC login + RBAC in `app/security/`, Outbox/Notification skeleton in
-`app/notifications/`, CI dependency/SBOM scanning) have since landed and are not reflected in the
-module layout or migration sequence below. `docs/plans/horizon5-implementation-plan.md` and
-`docs/architecture/architecture-alignment-and-long-term-roadmap.md`'s Horizon 4/5 sections are the current source
-of truth for that work until this document is refreshed. The one specific claim below that is now
-wrong, not just incomplete, is called out inline rather than silently left standing.
+開発専用。OANDA Practice と Binance Spot Testnet、内部のペーパートレードだけを扱う
+(価格の読み取りには、Binance の公開価格も使う)。**本番取引と実資金の注文は、承認された範囲の外にある。**
 
-The system remains development-only and permits OANDA Practice and Binance Spot Testnet access.
-Live trading and real-money order submission are outside the approved boundary.
+## 構造の決定
 
-## Current runtime architecture
+**モジュラーモノリス**と、独立して起動できる Worker。今の規模では、ネットワーク越しのマイクロサービスに分けない。
+モジュールの境界は、まずコードで守る。配置の境界は、独立したライフサイクルが必要な仕事にだけ設ける。
 
-The repository currently runs as a FastAPI backend, a React frontend, PostgreSQL, a local encrypted
-secret store, and an independently started durable market-data worker process
-(`app/market_data/worker/`, launched via `python -m app.market_data.worker`).
+依存の向きは、次のとおり。
 
 ```text
-React UI
-   |
-   v
-FastAPI routes                    app/market_data/worker (separate process)
-   |---- SQLAlchemy models ---- PostgreSQL ----|
-   |---- LocalEncryptedSecretStore ---- encrypted local files
-   `---- OANDA/Binance clients ---- practice/testnet APIs
+API または Worker -> Application -> Domain
+                        |
+                        v
+                  Infrastructure
 ```
 
-Implemented safety boundaries:
+- **API**: HTTP の入力、認証の文脈、Application の結果とエラーを変換する。
+- **Worker**: 耐久性のある仕事を取得し、API と同じ Application のユースケースを呼ぶ。
+- **Application**: ユースケースの進行、トランザクション、状態の遷移、監査の意図を持つ。
+- **Domain**: 業務の規則と値を持つ。FastAPI・SQLAlchemy・SDK・ファイルシステムを import しない。
+- **Infrastructure**: 永続化、秘密の保管、取引所へのアクセスなどの入出力を実装する。
 
-- Workspace resources are protected by OIDC-authenticated sessions and per-workspace
-  Owner/Operator/Viewer roles (`app/security/`), not the development owner token this document
-  originally described -- that token-based `require_owner` mechanism was removed entirely in
-  Horizon5 Group A. See `docs/plans/horizon5-implementation-plan.md` Units 1/3/4.
-- Exchange credentials are encrypted outside the database; the database stores only `secret_ref`.
-- External account references are encrypted, hashed, and masked before being exposed.
-- Authentication and communication failures have distinct persisted outcomes.
-- Exchange adapters reject non-Practice/non-Testnet endpoints.
-- Verification and connection changes emit audit records without credential values.
+Application は `HTTPException` を投げず、FastAPI の応答スキーマを返さない。
+API は、取引所ごとの検証や口座同期の規則を実装しない。
 
-Current structural limitations:
+## モジュールの分け方
 
-- Several API route modules still mix HTTP translation and persistence. Connection verification
-  and market-data enqueue/coverage/subscription orchestration now have Application boundaries.
-- The frontend concentrates API access and feature state in `frontend/src/App.tsx`.
+業務の境界(接続、銘柄、市場データ、取引、通知など)で分ける。各モジュールは、必要になったときに
+`domain`・`application`・`infrastructure`・`api` を持つ。**空の層を先に作らない。**
 
-## Architecture decision
+守っている境界(テストで検査しているもの):
 
-Use a modular monolith with independently runnable workers. Do not split into networked
-microservices at the current scale. Module boundaries are enforced in code first; deployment
-boundaries are introduced only for work that needs an independent lifecycle.
+- `app/market_data/domain/` は計算だけ(SQLAlchemy・ORM・SDK・フレームワークを import しない —
+  `tests/test_market_data_domain_imports.py`)。
+- ワークスペースが接続を通して市場データを読めるかは、`app/market_data/infrastructure/access.py` だけが判断する。
+  Worker・リアルタイム配信・API の事前確認が、同じ判定を使う。
 
-The required dependency direction is:
+## トランザクションと秘密の整合
 
-```text
-API or Worker -> Application -> Domain
-                      |
-                      v
-                Infrastructure
-```
+PostgreSQL と、ファイルの暗号化ストアは、1 つのトランザクションにできない。秘密を作る・入れ替える操作は、
+次の順で補償する。
 
-- **API** translates HTTP input, authentication context, application results, and application errors.
-- **Worker** acquires durable jobs and invokes the same application use cases as the API.
-- **Application** owns use-case orchestration, transaction intent, state transitions, and audit intent.
-- **Domain** owns business rules and values without FastAPI, SQLAlchemy, SDK, or filesystem imports.
-- **Infrastructure** implements persistence, secret storage, exchange access, and other I/O ports.
+1. 新しい暗号化した秘密を書く。
+2. その参照(`secret_ref`)と監査の意図を保存する。
+3. DB の保存に失敗したら、新しい秘密を削除する。
+4. 古い秘密は、新しい参照をコミットしてから削除する。
 
-Application modules must not raise `HTTPException` or return FastAPI response schemas. API modules
-must not implement exchange-specific verification or account synchronization rules.
+認証情報、復号した口座の参照、`secret_ref` の値は、API の応答・監査の内容・通常のログ・ジョブのエラーに出さない。
 
-## Target modules
+## 残っている構造上の宿題
 
-```text
-app/
-  bootstrap/          FastAPI construction and dependency wiring
-  shared/             configuration, database, security, and audit infrastructure
-  workspaces/         workspace lifecycle and ownership boundary
-  connections/        credentials, verification, account sync, disable/delete lifecycle
-  exchanges/          exchange ports and OANDA/Binance adapters
-  instruments/        instrument discovery and workspace availability
-  market_data/        candles, coverage, subscriptions, and backfill use cases
-  paper_trading/      future simulation, portfolio, risk, and execution ledger
-worker/                independently runnable polling and backfill entry points
-```
+- 一部の API ルートは、DB の問い合わせをルート内に持つ(接続、Bot 管理、銘柄など)。
+- 認証情報の差し替えは、秘密の入れ替えをルートが調整している。専用のユースケースに分ける。
+- フロントエンドの `App.tsx` に、状態とルーティングが集まっている。
 
-Each business module may contain `domain`, `application`, `infrastructure`, and `api` packages when
-those layers are needed. Empty layers are not created in advance.
+## 変更の規則
 
-`shared/` does not exist yet: configuration is in `app/core/`, the database session in `app/db/`
-and authentication in `app/security/`. The local encrypted secret store moved from the former
-`app/services/secrets.py` to `app/security/secret_store.py` (2026-10-03, user decision) to match that
-current layout rather than to start a `shared/` package holding only one module; those packages
-move into `shared/` together if and when that step is taken.
-
-## Connection verification boundary
-
-Connection verification is the first extracted application use case.
-
-```text
-POST /connections/{id}/verify
-   -> API authentication and dependency wiring
-   -> VerifyConnectionUseCase
-      -> load workspace-scoped connection
-      -> enforce Practice/Testnet environment
-      -> load credentials by opaque secret reference
-      -> call exchange adapter
-      -> encrypt/hash/mask external account identity
-      -> persist connection outcome, account metadata, and audit record
-   -> API result/error translation
-```
-
-Implemented in this slice:
-
-- `app/connections/application/verify_connection.py` owns the verification orchestration.
-- Application-specific result data classes do not depend on HTTP response models.
-- `ConnectionVerificationError` carries a stable application error code without HTTP semantics.
-- `app/api/routes/connections.py` maps results and errors to the existing public API contract.
-
-Transitional dependencies that remain intentionally:
-
-- The use case currently receives a SQLAlchemy `Session`, concrete exchange clients, and the local
-  secret store. Repository and port interfaces will be introduced only when the next extraction
-  demonstrates a concrete need.
-- Credential replacement still coordinates secret rotation in the route before invoking the shared
-  verification use case. It should become a separate application use case in a later slice.
-
-## Market-data Application boundary (2026-08-30)
-
-`app/market_data/application/use_cases.py` owns `enqueue_backfill`, `get_coverage` and
-`update_subscriptions`. They accept plain inputs/command dataclasses, enforce workspace scope,
-and return ORM entities or coverage data without importing FastAPI or response schemas.
-Application error codes are translated to the existing HTTP contract by the route.
-Credential preflight is injected (`api/routes/market_data.validate_collection_access`, wired to
-`infrastructure/access.check_collection_access`); the use cases translate its
-`MarketDataAccessError` into application error codes. Disabling collection never needs
-credential decryption.
-
-Enqueue and subscription writes include their audit records in one transaction and roll back
-on failure. Both legacy single-frame and bulk changes use the same instrument/workspace lock.
-Coverage range validation and latest-job fallback moved out of the route; calculation lives in
-`infrastructure/candle_store.build_candle_coverage`, shared with backfill execution.
-
-**Module layout (2026-10-03, `docs/plans/market-data-services-consolidation.md`).** The legacy
-`app/services/market_data.py` is gone; all market-data code is under `app/market_data/`:
-
-- `domain/`: gap detection, coverage classification, the backfill ingestion report. No
-  SQLAlchemy, ORM, SDK or framework imports (checked by `tests/test_market_data_domain_imports.py`).
-- `infrastructure/candle_store.py` and `backfill_locks.py`: candle upsert, coverage and gap
-  persistence, and the advisory locks.
-- `infrastructure/access.py`: the only place that decides whether a workspace may read market
-  data through a connection (selected active account, verified connection, matching environment,
-  Practice/Testnet endpoint, shared lock until commit). The Worker, the realtime stream and the
-  API's pre-check all resolve access through it, so the API refuses (409) what the Worker would.
-  Read authorization for stored data (`use_cases.require_instrument_access`: candle listing,
-  coverage, backtests) uses the same account conditions via `access.instrument_is_readable`,
-  without the lock and without endpoint/credential checks (reading never contacts the
-  exchange). Since 2026-10-03; before that it had its own looser query.
-
-SQLAlchemy sessions are an intentional transitional dependency of the use cases, as with
-connection verification. Read-only candle/job/subscription listing still lives in the route. Backfill execution and polling
-now run in the separate Worker process described under "Worker" below, not in the API process.
-See `docs/plans/market-data-application-boundary.md` for the Application-extraction transitions
-and `docs/plans/durable-market-data-worker.md` for the Worker delivery that followed it.
-
-## Transaction and secret consistency
-
-PostgreSQL and the filesystem secret store cannot participate in one atomic transaction. Operations
-that create or rotate secrets must therefore define compensating behavior:
-
-1. Write the new encrypted secret.
-2. Persist its opaque reference and audit intent.
-3. Delete the new secret if database persistence fails.
-4. Delete the old secret only after the new reference is committed.
-
-Credential values, decrypted account references, and `secret_ref` values must never appear in API
-responses, audit payloads, normal logs, or job error messages.
-
-## Worker (implemented, 2026-09-15/16)
-
-Polling and backfill execution run in a separately started worker process
-(`app/market_data/worker/`, entry point `python -m app.market_data.worker`), not inside the FastAPI
-lifespan. Jobs/subscriptions use database-backed acquisition with a feed-scoped lease
-(`app/market_data/infrastructure/leases.py`), retry count, and stale-lease recovery. The web
-application only enqueues work (`app/api/routes/market_data.py`); it no longer dispatches or polls.
-No external queue service was needed.
-
-Design docs `docs/design/modules/durable-market-data-worker.md` and
-`docs/design/database/durable-market-data-worker.md`, with acceptance tests and sequencing in
-`docs/plans/durable-market-data-worker.md`, describe the feed-scoped leases, fenced commits, page
-checkpoints, candidate discovery, fair round-robin scheduling, and the legacy cutover as
-implemented and verified (dedicated PostgreSQL plus the local-user database). The Worker refuses
-to start unless the database is exactly at the latest migration in `alembic/versions` (read at
-startup, not hard-coded; see `docs/knowledge/market-data-worker-revision-check.md`). Fair scheduling
-means a long backfill never starves a polling subscription on the same or other feeds
-(`app/market_data/worker/runner.py`). `scripts/start_local.py` starts the Worker as a third,
-non-critical process; `[R]` restarts only the API/frontend, `[A]` restarts everything including the
-Worker (its own 45s stop grace period), and the API/frontend never claim the Worker is running when
-it has exited.
-
-## Migration sequence
-
-1. Extract connection verification without changing API or database contracts. **Implemented.**
-2. Extract credential rotation and connection lifecycle use cases.
-3. Split connection/instrument/market-data models and schemas from the historical catalog modules.
-   **Implemented (2026-09-16):** `app/models/catalog.py` and `app/schemas/catalog.py` are split into
-   `workspace.py`/`audit.py`/`connections.py`/`instruments.py`/`market_data.py` (models) and
-   `base.py`/`workspace.py`/`connections.py`/`instruments.py`/`market_data.py` (schemas);
-   `app/api/routes/catalog.py` is split into `workspaces.py` and `connections.py`. API paths,
-   response shapes, and the database schema are unchanged.
-4. Introduce durable worker acquisition and move polling/backfill out of FastAPI lifespan.
-   **Implemented (2026-09-15/16).**
-5. Split frontend API access and state by connection and market-data features.
-6. Resolve the `app` versus `src/ai_system_trading` packaging duplication.
-   **Implemented (2026-09-16): `src/ai_system_trading` removed; `app` is the only package.**
-7. Add the paper-trading module only after market-data durability and risk-halt contracts exist.
-
-## Change rules
-
-- Preserve paper-only behavior unless a separately approved security architecture change says
-  otherwise.
-- Preserve workspace scoping through every application and persistence operation.
-- Treat design plans as target evidence, not proof of implemented runtime behavior.
-- Avoid new infrastructure, generic repositories, or abstractions without an immediate use case.
-- Public API or database breaking changes require an explicit decision and migration plan.
+- 本番取引の制限は、別途承認されたセキュリティ設計の変更が無い限り、変えない。
+- すべての Application と永続化の操作で、ワークスペースの境界を守る。
+- 設計の計画は目標の根拠であり、実装されている証拠ではない。
+- すぐ使う当てのない新しい基盤、汎用リポジトリ、抽象化を足さない。
+- 公開 API や DB の壊れる変更は、明示の決定と移行の計画を必要とする。

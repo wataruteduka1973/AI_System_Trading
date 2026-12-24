@@ -1,10 +1,15 @@
 # アーキテクチャ整合性調査と長期開発ロードマップ
 
-- 最終確認日: 2026-09-15
+- 最終確認日: 2026-09-15(長期の順序と承認ゲート)。現状の記述は 2026-12-24 に削除した
 - 対象: `AI_System_Trading`
 - 計画期間: 約 12〜18 か月を見通す段階計画
-- 現在地: 市場データ観測基盤の構築段階（実資金を扱わない）
+- 現在地: [システム仕様書](../design/system-specification.md)を参照(本書には現在の実装状態を書かない)
 - 安全境界: OANDA Practice / Binance Spot Testnet / 内部 Paper Trading のみ
+
+> **この文書の読み方**: 長期の実行順序と承認ゲート(§7・§9)の正です。**いま何が実装されているか**は
+> [システム仕様書](../design/system-specification.md)と[計画書の一覧](../plans/README.md)を見てください。
+> §2 の調査対象と §7 の各 Horizon の「状態」は、書いた当時の経過の記録です。
+
 
 ## 1. この文書の目的
 
@@ -58,62 +63,22 @@
 - まず市場観測とデータ品質を構築し、Paper Tradingへ進む
 - 実取引は自動的な後続フェーズに含めない
 
-### 3.2 最大の乖離は「設計思想」ではなく「現在の到達範囲」である
+### 3.2 到達範囲
 
-初期資料のMVPは、認証、接続、市場データ、戦略、リスク、注文、ポジション、Bot、監査、通知、バックテストまでを広く含む。一方、現在の実装は接続管理、銘柄同期、市場データ蓄積、カバレッジ、ローソク足表示を中心とする「観測基盤」である。
-
-これは失敗した乖離ではなく、安全性とデータ品質を優先して実装単位を小さくした結果である。ただし、初期資料の広いMVPを現状説明として読むと進捗を誤認するため、初期資料は「製品構想・設計候補」、本書と現行機能計画は「実行計画」として扱う。
-
-### 3.3 解消が必要な構造上の乖離がある
-
-現在の主要な暫定構造は次のとおり。
-
-- 開発用Owner tokenのみで、OIDCとOwner/Operator/ViewerのRBACは未実装
-- Secret Managerではなくローカル暗号化ファイルを使用
-- APIルート、catalogモデル、市場データサービス、`frontend/src/App.tsx`への責務集中
-- Event Log、Outbox、通知、再開可能なリアルタイム配信の未実装
-
-これらは機能追加より先、または同時に段階解消する必要がある。
+2026-09-15 の調査時点では、実装は市場データの観測基盤が中心だった。その後の実装で状況は変わった。
+現在の到達点と、解消した構造上の乖離は [システム仕様書](../design/system-specification.md) を参照。
 
 ## 4. 現在の実装到達点
 
-| 領域 | 状態 | 現在の証拠 | 判定 |
-|---|---|---|---|
-| Workspace | 基本APIあり | workspace作成・一覧・詳細 | 基礎実装済み |
-| 接続管理 | 主要操作あり | 登録、検証、資格情報置換、無効化、削除、監査 | 実装済み、認証は暫定 |
-| 外部口座 | 同期・選択あり | マスク表示、暗号化参照、選択状態 | 実装済み |
-| 銘柄 | 対応銘柄同期あり | USD_JPY、BTCJPY | 初期範囲で実装済み |
-| 履歴ローソク足 | 取得・保存あり | upsert、before cursor、BackfillJob | 実装済み |
-| データ品質 | 基礎あり | IngestionReport、MarketDataGap、coverage、重複抑止 | 実装済み、境界試験が残る |
-| ローソク足UI | 操作可能 | クロスヘア、パン、ズーム、追加読込、状態表示 | 実装済み |
-| リアルタイム配信 | 未実装 | WebSocket/stream ticketなし | 未着手 |
-| OIDC/RBAC | 未実装 | 開発用Owner token | 移行必須 |
-| Durable Worker | 実装済み、運用DB未切替 | `app/market_data/worker/`、専用PostgreSQLで検証 | 運用DB適用が残る |
-| 戦略・リスク・Bot | 未実装 | 対応モデル/APIなし | 後続 |
-| Paper注文・約定・台帳 | 未実装 | 対応モデル/APIなし | 後続 |
-| バックテスト | 未実装 | 対応モデル/APIなし | 後続 |
-| Event/通知 | 未実装 | Outbox/Gmail通知なし | 後続 |
-| AI Model Lab | 未実装 | 学習・registryなし | 任意の後期段階 |
-| 実取引 | 対象外 | 外部注文を呼ばない安全境界 | 維持 |
+本書では管理しない(表が古くなり、実装済みの機能を「未実装」と示していた)。
+
+- 実装されている機能と構成: [システム仕様書](../design/system-specification.md)
+- 既知の制約と未実装: [システム仕様書 §13](../design/system-specification.md)
+- 機能ごとの状態: [計画書の一覧](../plans/README.md)
 
 ## 5. 初期設計との差分と扱い
 
-| 論点 | 初期設計 | 現在 | 分類 | 方針 |
-|---|---|---|---|---|
-| MVP範囲 | Paper Tradingまでを広く含む | 観測基盤に集中 | 意図的な段階化 | 現在の順序を維持する |
-| 認証 | OIDC + RBAC | Dev Owner token | 暫定差分 | 外部配布・複数利用者より前に置換する |
-| 秘密管理 | Deployment Secret Manager | ローカル暗号化Store | 環境別差分 | ローカルは維持、配布環境ではSecret Manager必須 |
-| Worker | 独立Market Data/Bot/Notification Worker | Market Dataは独立プロセス化済み（運用DB未切替）、Bot/Notificationは未着手 | 部分解消 | Bot/Notification Workerは各機能着手時に追加する |
-| ジョブ基盤 | Queue/Workerを想定 | PostgreSQLジョブとプロセス内処理 | 適応的変更 | まずPostgreSQL lease方式。負荷根拠が出るまでRedis等を増やさない |
-| 市場データ | WebSocket主体、REST補完 | REST履歴・polling主体 | 順序変更 | 履歴品質を閉じてからrealtimeへ進む |
-| イベント配信 | 汎用 `/api/v1/stream` | 未実装 | 未到達 | 短命one-time ticketと再開可能sequenceを採用候補とする |
-| ドメイン分割 | 10前後の境界を定義 | catalog/serviceへの集中 | 設計負債 | Use Case単位で段階分割する |
-| Paper Trading | 注文・約定・台帳・Botを定義 | 未実装 | 未到達 | 観測基盤とWorker完成後に着手する |
-| リスク初期値 | conservative-v1候補値 | 未承認・未実装 | 承認待ち | 実装前に値、単位、停止規則を承認する |
-| AI/外部モデル | Model Labと外部探索を設計 | 未実装 | 意図的延期 | 非AI baselineと再現可能なBacktestの後に限定する |
-| 実取引 | 後期に承認検討 | 対象外 | 安全上の固定境界 | 本ロードマップから除外する |
-| フロント構造 | 機能別画面を想定 | Router/component分割中、App集中が残る | 移行途中 | 機能追加に合わせてfeature単位へ分割する |
-| パッケージ構造 | 単一責務を想定 | `app`と`src`が併存 | 設計負債 | import/build影響を試験して一本化する |
+2026-09 時点の比較表は削除した。比較から決めた方針は、§6 と ADR(`docs/decisions/`)に残っている。
 
 ## 6. 長期アーキテクチャ方針
 
@@ -694,81 +659,21 @@ ADR 0005によりroadmap原文の前提（運営者が本番環境を運用す�
 
 ## 10. 直近の推奨実装単位
 
-長期計画の最初の3単位は次の順序を推奨する。
+**2026-09-26 の利用者判断(有効)**: サーバーへのデプロイ・課金・Horizon 5 の残り(ライセンス・顧客管理、ADR 0006)は、
+実際に機能するトレードロジックを検証できるまで後回しにする。AI/ML モデル(Horizon 6)より先に、技術指標ベースの
+戦略を検証する。
 
-1. **市場データ基準線の完了**（`[~]` OANDA表示確認は利用者判断で延期）
-   コードと自動試験は完了。OANDA実データ確認はNOT VERIFIEDとして残し、承認済みの構造改善を先行する。
-
-2. **市場データApplication Use Caseの切り出し**（最初の単位を実装）
-   backfill受付、coverage範囲解決、subscription変更を抽出。検証結果と既存整形不一致などの制限は
-   `market-data-application-boundary.md` に記載。取得実行の共通入口とWorker移行は次単位。
-
-3. **Durable Workerの導入**（①〜⑤完了）
-   設計・DB/lease・ページ単位保存・独立プロセスと切替・起動bat/表示/実地試験まで実装し、
-   利用者環境の運用DBへの切替とR/A/Qキー操作の実地確認も完了した。詳細は
-   `durable-market-data-worker.md`。
-
-次に着手する単位は次のいずれかを想定する（順序は利用者の優先度で決めてよい）。
-
-4. **Horizon 1の残る設計負債の解消**（`app`/`src`統一・`catalog.py`分割は完了、frontendが残る）
-   `app`と`src/ai_system_trading`の単一runtime package化、および`catalog.py`の
-   Workspace/Connection/Instrument/Market Data単位への分割（モデル・スキーマ・ルート）は
-   2026-09-16に完了した。残るのはfrontend（`App.tsx`集中）のfeature単位分割のみ。
-   Horizon 1の完了条件（HTTPルートから複雑なDB処理を直接呼ばない、import path一本化）に
-   直結するが、新機能ではないため緊急度は低い。Horizon 2着手前に片付けるほど後続の
-   実装（stream adapter追加等）が複雑化しにくい。
-
-5. **Horizon 2: リアルタイム観測と運用可視性**（開始条件は充足済み）
-   OANDA Practice / Binance Spot Testnetのstream adapter追加、短命stream ticket設計、
-   再接続時のREST補完。Durable Workerが安定稼働し履歴RESTのギャップ補完が信頼できる状態は
-   達成済みのため、開始条件自体は満たしている。
-
-Paper Tradingの詳細設計は3・4と並行して作成できるが、実装開始はHorizon 2完了後とする。
-
-### 2026-09-26改訂: 現在の優先順位（利用者判断）
-
-上記1〜5(Horizon 0〜2)は完了済み。Horizon 3(Paper Tradingコア)はBot管理API・
-実行ループ/Worker・最低限のUIまで、Horizon 4はBacktest API・最低限のUIまで
-実装済み(各節の状態行を参照)。この時点で、利用者は開発計画を見直し、
-**サーバーへのデプロイ・課金・Horizon 5残タスク(ライセンス・顧客管理機構、
-ADR 0006参照)を、実際に機能し利益を生むトレードロジックが検証できるまで
-後回しにする**方針を示した。
-
-理由: 調査の結果、現在全Botの売買判断ロジックは`app/trading/application
-/dummy_signal.py`の`generate_dummy_signal`のみであることが判明した。中身は
-「直近5本の終値のSMAと比較して上なら買い・下なら売り」という固定ルールで、
-モジュール自身のdocstringに「do not tune this to chase performance --
-意図的に単純な説明用ルールであり、開発中の戦略ではない」と明記されている。
-つまりこれまで一度も「儲かるように作る/検証する」対象にされたことがない。
-デプロイ・課金基盤がどれだけ整っていても、この核心部分が機能しなければ
-無意味、との判断である。
-
-次の推奨単位:
-
-1. **技術指標ベースの手作り戦略を開発し、Backtest APIで検証する**
-   (2026-09-26決定: AI/MLモデル(Chronos、Horizon 6)導入より先に着手する。
-   Horizon 6は「non-AI baselineが既にある」ことを開始条件の一つとしており、
-   現状の`dummy_signal.py`は収益性検証済みのbaselineとは言えないため、この
-   単位はHorizon 6着手の前提を実質的に整備する意味も持つが、目的はあくまで
-   実際に機能する戦略を作ることであり、Horizon 6着手そのものではない)。
-   `dummy_signal.py`を置き換える/追加する形でRSI・MACD・ボリンジャーバンド等を
-   組み合わせた具体的な戦略候補を実装し、`POST /workspaces/{id}/backtests`
-   (Horizon4、2026-09-26実装)で過去データに対する収益性(net_pnl、
-   Profit Factor、勝率、最大DD)をwalk-forward評価で確認する。既存の
-   Strategy/StrategyVersionモデル・Backtest基盤をそのまま利用できる。
-2. 検証結果が有望であれば、paper運用(既存のBot管理API・実行ループ)で
-   実データに対する追加検証を行う。
-3. デプロイ・課金・Horizon 5残タスクの再開は、利用者からの明示的な意思表示を
-   待つ。
+その後、戦略は検証して採用され([検証メモ](../plans/rolling-walk-forward.md))、ペーパートレードを始めた。
+次の単位は固定の表にせず、利用者の指示と[計画書の一覧](../plans/README.md)で決める。
 
 ## 11. 文書運用
 
 - 初期設計 `docs/concept/FXtrading_rebuild/` は製品構想と候補設計の記録として保持する。
-- 現在構造の正は `docs/architecture/current-and-target.md` とする。
+- 現在構造の正は `docs/design/system-specification.md`、守るべき構造の原則は `docs/architecture/current-and-target.md` とする。
 - 長期順序と承認ゲートの正は本書とする。
 - 個別機能の実装状態は `docs/plans/` の各専用計画を正とする。
 - 各Horizon開始時に、そのHorizonの詳細計画、DB/API契約、状態遷移、試験計画を作成する。
-- 少なくとも月次、または大きなmigration/API変更時に、本書の現在地と差分表を更新する。
+- 本書には現在の実装状態を書かない。大きな migration / API の変更では、システム仕様書を更新する。
 
 ## 12. 次回レビュー時に確認する指標
 
