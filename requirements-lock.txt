@@ -6,13 +6,13 @@ aiohttp==3.14.5
     # via python-binance
 aiosignal==1.4.0
     # via aiohttp
-alembic==1.20.0
+alembic==1.20.1
     # via ai-system-trading (pyproject.toml)
-annotated-doc==0.0.5
+annotated-doc==0.0.7
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
-anyio==4.15.1
+anyio==4.16.0
     # via
     #   httpx
     #   starlette
@@ -25,18 +25,18 @@ boolean-py==5.0
     # via license-expression
 build==1.6.1
     # via ai-system-trading (pyproject.toml)
-cachecontrol==0.14.4
+cachecontrol==0.15.0
     # via pip-audit
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
     #   requests
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
-click==8.5.0
+click==8.5.1
     # via uvicorn
 colorama==0.4.6 ; os_name == 'nt' or sys_platform == 'win32'
     # via
@@ -48,13 +48,13 @@ cryptography==51.0.1
     # via
     #   ai-system-trading (pyproject.toml)
     #   pyjwt
-cyclonedx-python-lib==11.12.0
+cyclonedx-python-lib==11.14.0
     # via pip-audit
-dateparser==1.4.3
+dateparser==1.5.1
     # via python-binance
 defusedxml==0.7.1
     # via py-serializable
-fastapi==0.142.4
+fastapi==0.168.3
     # via ai-system-trading (pyproject.toml)
 filelock==4.7.0
     # via cachecontrol
@@ -68,13 +68,13 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httptools==0.8.0
+httptools==0.9.0
     # via uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   ai-system-trading (pyproject.toml)
     #   respx
-idna==3.20
+idna==3.22
     # via
     #   anyio
     #   httpx
@@ -82,35 +82,35 @@ idna==3.20
     #   yarl
 iniconfig==2.3.1
     # via pytest
-librt==0.16.0 ; platform_python_implementation != 'PyPy'
+librt==0.17.0 ; platform_python_implementation != 'PyPy'
     # via mypy
 license-expression==30.4.4
     # via cyclonedx-python-lib
 mako==1.4.3
     # via alembic
-markdown-it-py==4.2.0
+markdown-it-py==4.4.0
     # via rich
 markupsafe==3.0.4
     # via mako
 mdurl==0.1.2
     # via markdown-it-py
-msgpack==1.2.3
+msgpack==1.2.4
     # via cachecontrol
-multidict==7.1.0
+multidict==7.3.0
     # via
     #   aiohttp
     #   yarl
-mypy==2.4.0
+mypy==2.5.0
     # via ai-system-trading (pyproject.toml)
-mypy-extensions==1.1.0
+mypy-extensions==1.2.0
     # via mypy
 oandapyv20==0.7.2
     # via ai-system-trading (pyproject.toml)
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.2
     # via fastapi
 packageurl-python==0.17.6
     # via cyclonedx-python-lib
-packaging==26.3
+packaging==26.4
     # via
     #   build
     #   pip-audit
@@ -118,7 +118,7 @@ packaging==26.3
     #   pytest
 pathspec==1.1.1
     # via mypy
-pip==26.2.1
+pip==26.3.1
     # via pip-api
 pip-api==0.0.35
     # via pip-audit
@@ -126,9 +126,9 @@ pip-audit==2.10.1
     # via ai-system-trading (pyproject.toml)
 pip-requirements-parser==32.0.1
     # via pip-audit
-platformdirs==4.12.3
+platformdirs==4.16.0
     # via pip-audit
-pluggy==1.6.0
+pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
@@ -140,9 +140,9 @@ psycopg==3.3.10
     # via ai-system-trading (pyproject.toml)
 psycopg-binary==3.3.10 ; implementation_name != 'pypy'
     # via psycopg
-py-serializable==2.1.0
+py-serializable==2.2.0
     # via cyclonedx-python-lib
-pycparser==3.0 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
     # via cffi
 pycryptodome==4.8.0
     # via python-binance
@@ -161,20 +161,20 @@ pygments==2.21.0
     #   rich
 pyjwt==2.15.1
     # via ai-system-trading (pyproject.toml)
-pyparsing==3.3.3
+pyparsing==3.3.4
     # via pip-requirements-parser
 pyproject-hooks==1.3.3
     # via build
-pytest==9.1.1
+pytest==9.2.0
     # via
     #   ai-system-trading (pyproject.toml)
     #   pytest-asyncio
     #   pytest-cov
-pytest-asyncio==1.4.0
+pytest-asyncio==1.5.0
     # via ai-system-trading (pyproject.toml)
 pytest-cov==7.1.0
     # via ai-system-trading (pyproject.toml)
-python-binance==1.0.37
+python-binance==1.0.38
     # via ai-system-trading (pyproject.toml)
 python-dateutil==2.9.0.post0
     # via dateparser
@@ -182,11 +182,11 @@ python-dotenv==1.2.4
     # via
     #   pydantic-settings
     #   uvicorn
-pytz==2026.5
+pytz==2026.6
     # via dateparser
-pyyaml==6.0.3
+pyyaml==6.0.5
     # via uvicorn
-regex==2026.9.29
+regex==2026.12.19
     # via dateparser
 requests==2.34.2
     # via
@@ -198,7 +198,7 @@ respx==0.23.1
     # via ai-system-trading (pyproject.toml)
 rich==15.0.0
     # via pip-audit
-ruff==0.16.10
+ruff==0.17.8
     # via ai-system-trading (pyproject.toml)
 six==1.17.0
     # via
@@ -206,11 +206,11 @@ six==1.17.0
     #   python-dateutil
 sortedcontainers==2.4.0
     # via cyclonedx-python-lib
-sqlalchemy==2.1.3
+sqlalchemy==2.1.10
     # via
     #   ai-system-trading (pyproject.toml)
     #   alembic
-starlette==1.7.0
+starlette==1.11.2
     # via fastapi
 structlog==26.1.0
     # via ai-system-trading (pyproject.toml)
@@ -231,28 +231,28 @@ typing-extensions==4.16.0
     #   pydantic-core
     #   sqlalchemy
     #   typing-inspection
-typing-inspection==0.4.4
+typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic
     #   pydantic-settings
-tzdata==2026.5 ; sys_platform == 'win32'
+tzdata==2026.6 ; sys_platform == 'win32'
     # via
     #   psycopg
     #   tzlocal
-tzlocal==5.4.4
+tzlocal==5.4.5
     # via dateparser
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   requests
     #   types-requests
-uvicorn==0.54.0
+uvicorn==0.58.0
     # via ai-system-trading (pyproject.toml)
-uvloop==0.23.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
+uvloop==0.24.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
     # via uvicorn
 watchfiles==1.3.0
     # via uvicorn
-websockets==17.2
+websockets==17.4
     # via
     #   ai-system-trading (pyproject.toml)
     #   python-binance
