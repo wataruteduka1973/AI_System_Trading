@@ -13,7 +13,7 @@ authors = [{ name = "wataruteduka1973" }]
 dependencies = [
   "alembic>=1.16,<2",
   "cryptography>=50.0.1,<52",
-  "fastapi>=0.139,<0.143",
+  "fastapi>=0.139,<0.169",
   "httpx>=0.28,<1",
   "oandapyV20>=0.7.2,<1",
   "pydantic>=2.9,<3",
@@ -24,7 +24,7 @@ dependencies = [
   "requests>=2.32,<3",
   "SQLAlchemy>=2.0.51,<2.2",
   "structlog>=26.1.0,<27",
-  "uvicorn[standard]>=0.51,<0.55",
+  "uvicorn[standard]>=0.51,<0.59",
 ]
 # httpx moved here from dev (Horizon5 Group A, docs/plans/horizon5-implementation-plan.md
 # Unit 3.3): app/security/oidc.py's discovery/token-exchange calls are now part of the
@@ -57,7 +57,7 @@ dev = [
   "pytest-asyncio>=1.4.0,<2",
   "pytest-cov>=7.1.0,<8",
   "respx>=0.22,<1",
-  "ruff==0.16.10",
+  "ruff==0.17.8",
   "mypy>=2.3,<3",
   "types-requests>=2.32,<3",
   "pip-audit>=2.10,<3",
