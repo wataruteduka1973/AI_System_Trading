@@ -354,5 +354,5 @@ flowchart LR
 - Binance は**ロングのみ**(売りは決済のみ)。OANDA のネット/ショート、ファイナンシング(ロールオーバー)は式・データ源が未実装(`ledger_entry.entry_type=financing` は予約のみ)。
 - Cross Margin(ADR 0002)・本番キーでの spread 認証・本番取引は未着手(別プロジェクト)。OANDA トークンの再登録は保留(401 は既知)。
 - `existing_open_risk` は含み損による近似。手数料・スリッページの係数は草案値で、実績との較正は未実施。
-- サーバー移行(EC2 + RDS、Worker と DB のみ)は未実施。GPU は Horizon 6 まで調達しない。
+- サーバー移行(AWS Lambda + Neon、トレーディング Worker と DB のみ)は未実施。GPU は Horizon 6 まで調達しない。
 - 検証の限界: 生存バイアス、2025〜26 年は年 +0.4% 前後、LTC は赤字、ペーパーの実績はまだ少数。
