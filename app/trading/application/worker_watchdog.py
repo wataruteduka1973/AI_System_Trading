@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.models.audit import SystemEvent
 from app.models.strategy import BotRun, TradingBot
 from app.notifications.application.publish_event import publish_system_event
+from app.trading.application.stop_monitoring import watched_run
 
 EVENT_TYPE = "trading_worker_stalled"
 
@@ -31,18 +32,15 @@ EVENT_TYPE = "trading_worker_stalled"
 def find_stalled_bots(
     db: Session, *, now: datetime, stale_after: timedelta, workspace_id: UUID | None = None
 ) -> list[tuple[UUID, str, datetime]]:
-    """`(workspace_id, bot name, last sign of life)` for each active bot whose heartbeat is older
-    than `stale_after`, oldest first; a bot that never stamped counts from its start. Shared by
+    """`(workspace_id, bot name, last sign of life)` for each watched bot (active, or stopped
+    with a position: `stop_monitoring`) whose heartbeat is older than `stale_after`, oldest first;
+    a bot that never stamped counts from its start. Shared by
     the alert below and the status API (`monitoring.system_status`)."""
     last_seen = func.coalesce(BotRun.heartbeat_at, BotRun.started_at)
     statement = (
         select(TradingBot.workspace_id, TradingBot.name, last_seen)
         .join(BotRun, BotRun.bot_id == TradingBot.id)
-        .where(
-            TradingBot.actual_state.in_(("running", "paused")),
-            BotRun.status.in_(("running", "paused")),
-            last_seen < now - stale_after,
-        )
+        .where(watched_run(), last_seen < now - stale_after)
         .order_by(last_seen)
     )
     if workspace_id is not None:

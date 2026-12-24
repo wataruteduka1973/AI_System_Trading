@@ -179,6 +179,7 @@ flowchart TB
 
 - 入口: `bot_execution_loop.run_active_bots_once` → `bot_evaluation.evaluate_bot_on_latest_bar(db, bot, bot_run)` → `_evaluate`。**1 評価 = 1 トランザクション**。例外時は全体をロールバックし、`EvaluationFailureTracker` が連続失敗を数える(閾値 5 で `bot_lifecycle.fail_bot`)。DB 接続障害(`OperationalError`/`InterfaceError`)は Bot のせいではないので数えない。
 - 評価のたびに `bot_run.heartbeat_at` を更新する。`worker_watchdog`(trading)がこれを見て Worker の停止を検知する。
+- 評価のあと、`close_stopped_bots_at_stop` が、稼働していないのに建玉を持つ Bot の損切りだけを確認する(§4.3)。
 - 取り込めていない足は評価しない(最新の確定足のみ)。Worker 停止中に閉じた足の新規エントリーは生成されない(損切りは後続の足で検知される)。`paper_parity.find_unevaluated_bars` がその漏れを列挙する。
 
 ### 4.2 戦略(シグナル)
@@ -195,7 +196,7 @@ flowchart TB
 
 - 損切り価格は**最初のエントリーで 1 回だけ**設定する: `fill_price − stop_distance`(`_entry_stop_price`、ロング)。ピラミッディングしても動かさない。`trading_position.stop_price`(Alembic `20261002_0010`)に保存。
 - 判定は**次の足から**。足の安値が損切り価格以下なら決済。足の**始値が損切り価格より下**(窓開け)なら始値で約定(`_stop_exit_price`)。決済注文は `client_order_id` 接頭辞 `stop-`、`close_reason` は損切り。
-- **損切りは取引所に置く注文ではなく、評価の一部。** `actual_state` が `running`/`paused` の Bot だけが確認する。`stopped`(緊急停止で建玉を残した場合を含む)・`failed`、または Worker が止まっている間は、建玉があっても決済されない。
+- **損切りは取引所に置く注文ではなく、Worker が確認する。** `running`/`paused` の Bot は評価の中で確認する。`stopped`(緊急停止で建玉を残した場合を含む)・`failed` の Bot も、`stop_price` を持つ建玉がある間は**損切りだけ**を続ける(シグナルによる売買はしない。`stop_monitoring`、ADR 0007)。この Bot は価格の取り込みと停止監視の対象にもなる(最後の `BotRun` の `heartbeat_at` を、確認が成功したときに更新する)。Worker が止まっている間と、`stop_price` の無い建玉は決済されない。
 - 利確・トレーリングは実装しない(検証で不採用 — `docs/plans/rolling-walk-forward.md`)。
 
 ### 4.4 逆シグナルと「ドテン」

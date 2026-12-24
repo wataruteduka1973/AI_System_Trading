@@ -60,3 +60,23 @@ async def test_a_failing_pass_does_not_end_the_worker(monkeypatch: pytest.Monkey
 
     assert len(passes) == 2  # the second pass ran after the first one raised
     assert passes[0] is passes[1]  # one tracker for the life of the worker
+
+
+@pytest.mark.anyio
+async def test_every_pass_also_watches_the_stops_of_stopped_bots(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    stop = asyncio.Event()
+    checked = MagicMock(side_effect=lambda db: stop.set() or 0)
+    monkeypatch.setattr(worker, "run_active_bots_once", MagicMock(return_value=0))
+    monkeypatch.setattr(worker, "close_stopped_bots_at_stop", checked)
+    monkeypatch.setattr(worker, "get_binance_public_client", MagicMock)
+    monkeypatch.setattr(worker, "SessionLocal", MagicMock())
+    monkeypatch.setattr(worker, "_refresh_public_prices", AsyncMock())
+    monkeypatch.setattr(worker.settings, "bot_execution_poll_interval_seconds", 0.01)
+
+    await asyncio.wait_for(worker._run(stop), timeout=5)
+
+    checked.assert_called_once()

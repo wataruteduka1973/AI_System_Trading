@@ -3,7 +3,8 @@ execution loop -- docs/architecture/architecture-alignment-and-long-term-roadmap
 2026-09-25 "Bot管理API -> 実行ループ/Worker -> 最低限のUI"順, second step).
 
 Calls `bot_evaluation.evaluate_bot_on_latest_bar` for every bot with
-`actual_state` in `('running', 'paused')`, across every workspace -- a single
+`actual_state` in `('running', 'paused')` (and `close_stopped_bots_at_stop` watches the stops of
+the others that still hold a position), across every workspace -- a single
 unscoped process, no lease/heartbeat machinery. This mirrors the Notification
 Worker's shape (see `app/notifications/worker/__main__.py`'s docstring for the
 same reasoning): each bot's evaluation is a handful of DB queries with no
@@ -39,7 +40,11 @@ from sqlalchemy.orm import Session
 
 from app.models.strategy import BotRun, TradingBot
 from app.trading.application import bot_lifecycle
-from app.trading.application.bot_evaluation import evaluate_bot_on_latest_bar
+from app.trading.application.bot_evaluation import (
+    close_stopped_bot_at_stop,
+    evaluate_bot_on_latest_bar,
+)
+from app.trading.application.stop_monitoring import stopped_but_holding
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +133,37 @@ def run_active_bots_once(db: Session, tracker: EvaluationFailureTracker | None =
         _stamp_heartbeat(db, bot_run_id)
         evaluated += 1
     return evaluated
+
+
+def close_stopped_bots_at_stop(db: Session) -> int:
+    """Watches the stop-loss of every bot that is not being evaluated but still holds a position
+    (`stop_monitoring`). Returns how many positions were closed.
+
+    A bot's last run is stamped only when the check worked: a check that keeps failing then
+    shows up in the worker watchdog, since there is no running bot left to fail."""
+    bots = db.scalars(select(TradingBot).where(stopped_but_holding())).all()
+    closed = 0
+    for bot in bots:
+        bot_id = bot.id
+        try:
+            closed += close_stopped_bot_at_stop(db, bot)
+        except Exception as exc:
+            db.rollback()
+            logger.warning(
+                "bot_execution_loop: stop check of stopped bot %s failed (%s)",
+                bot_id,
+                type(exc).__name__,
+            )
+            continue
+        last_run_id = db.scalar(
+            select(BotRun.id)
+            .where(BotRun.bot_id == bot_id)
+            .order_by(BotRun.started_at.desc())
+            .limit(1)
+        )
+        if last_run_id is not None:
+            _stamp_heartbeat(db, last_run_id)
+    return closed
 
 
 def _fail_bot(

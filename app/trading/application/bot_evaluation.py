@@ -140,17 +140,18 @@ def _close_at_stop(
     account: TradingAccount,
     instrument: Instrument,
     candles: list[Candle],
-) -> None:
+) -> bool:
     """Closes the whole open position at its stop if a bar since entry reached it
     (docs/plans/paper-trading-live-data.md Unit 3). Runs before the signal, as the
     backtest checks stops before evaluating a bar's signal; a paused bot still
-    closes (closing is always allowed), a stopped bot never gets here."""
+    closes (closing is always allowed), and so does a stopped one, through
+    `close_stopped_bot_at_stop`. Returns whether it closed."""
     position = _open_position(db, account, instrument)
     if position is None:
-        return
+        return False
     exit_price = _stop_exit_price(candles, position)
     if exit_price is None:
-        return
+        return False
     order_flow.place_order(
         db,
         order_flow.PlaceOrderCommand(
@@ -181,6 +182,55 @@ def _close_at_stop(
             user_agent=None,
         )
     )
+    return True
+
+
+def _recent_candles(db: Session, instrument_id: UUID, timeframe: str) -> list[Candle]:
+    """The newest final bars the strategy and the stop see, oldest first."""
+    candles = list(
+        db.scalars(
+            select(Candle)
+            .where(
+                Candle.instrument_id == instrument_id,
+                Candle.timeframe == timeframe,
+                Candle.is_final.is_(True),
+            )
+            .order_by(Candle.open_time.desc())
+            .limit(_HISTORY_WINDOW)
+        )
+    )
+    candles.reverse()
+    return candles
+
+
+def close_stopped_bot_at_stop(db: Session, bot: TradingBot) -> bool:
+    """For a bot that is not being evaluated: its stop-loss, and nothing else -- no signal, no
+    entry, no exit on the strategy's signal (`stop_monitoring`). One transaction. Returns
+    whether the position was closed."""
+    try:
+        account = db.get(TradingAccount, bot.account_id)
+        instrument = db.get(Instrument, bot.instrument_id)
+        if account is None or instrument is None:
+            raise ValueError("bot's account or instrument no longer exists")
+        # Locked until commit: a second worker waits here and then finds the position closed.
+        # A running bot gets the same protection from its unique signal per bar.
+        locked = db.scalar(
+            select(TradingPosition.id)
+            .where(
+                TradingPosition.account_id == account.id,
+                TradingPosition.instrument_id == instrument.id,
+                TradingPosition.status == "open",
+            )
+            .with_for_update()
+        )
+        closed = locked is not None and _close_at_stop(
+            db, bot, account, instrument, _recent_candles(db, instrument.id, bot.timeframe)
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return closed
 
 
 def _set_entry_stop(
@@ -242,19 +292,7 @@ def _evaluate(db: Session, bot: TradingBot, bot_run: BotRun) -> dict:
         raise ValueError("bot's account or instrument no longer exists")
     exchange_code = _exchange_code_for_connection(db, bot.connection_id)
 
-    candles = list(
-        db.scalars(
-            select(Candle)
-            .where(
-                Candle.instrument_id == instrument.id,
-                Candle.timeframe == bot.timeframe,
-                Candle.is_final.is_(True),
-            )
-            .order_by(Candle.open_time.desc())
-            .limit(_HISTORY_WINDOW)
-        )
-    )
-    candles.reverse()
+    candles = _recent_candles(db, instrument.id, bot.timeframe)
     if not candles:
         return {"action": "hold", "reason": "no_candles"}
     latest_candle = candles[-1]

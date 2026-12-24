@@ -31,6 +31,7 @@ from app.db.session import SessionLocal
 from app.exchanges.binance_public import BinancePublicClient, get_binance_public_client
 from app.trading.application.bot_execution_loop import (
     EvaluationFailureTracker,
+    close_stopped_bots_at_stop,
     run_active_bots_once,
 )
 from app.trading.application.public_price_refresh import (
@@ -64,6 +65,9 @@ async def _run(stop: asyncio.Event) -> None:
             with SessionLocal() as db:
                 await _refresh_public_prices(db, client)
                 evaluated = run_active_bots_once(db, tracker)
+                closed = close_stopped_bots_at_stop(db)
+            if closed:
+                logger.info("trading.worker: stop-loss closed %d stopped bot position(s)", closed)
             if evaluated:
                 logger.info("trading.worker: evaluated %d active bot(s)", evaluated)
         except Exception as exc:

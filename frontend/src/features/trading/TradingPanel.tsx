@@ -53,7 +53,9 @@ export default function TradingPanel({
       : (bots.find((bot) => bot.id === halt.scope_id)?.name ?? `${halt.scope_type}`)
   const confirmStop = (bot: TradingBot | null) => {
     const target = bot ? `「${bot.name}」` : 'このワークスペースの全Bot'
-    const policy = closePositions ? '建玉は成行で決済します。' : '建玉はそのまま残します。'
+    const policy = closePositions
+      ? '建玉は成行で決済します。'
+      : '建玉はそのまま残します(損切りの監視は続けます)。'
     if (window.confirm(`${target}を緊急停止します。${policy}解除はOwnerのみ可能です。よろしいですか?`)) {
       onEmergencyStop(bot, closePositions)
     }

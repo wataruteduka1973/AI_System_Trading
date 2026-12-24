@@ -178,7 +178,7 @@ it('emergency-stops one bot only after confirmation, leaving positions open by d
   confirm.mockReturnValueOnce(true)
   fireEvent.click(screen.getByRole('button', { name: '緊急停止' }))
   expect(onEmergencyStop).toHaveBeenCalledWith(runningBot, false)
-  expect(confirm.mock.calls[1][0]).toContain('建玉はそのまま残します')
+  expect(confirm.mock.calls[1][0]).toContain('建玉はそのまま残します(損切りの監視は続けます)')
 })
 
 it('stops the whole workspace and closes positions when that policy is chosen', () => {
