@@ -427,3 +427,42 @@ def test_spread_is_read_for_binance_as_well_as_oanda() -> None:
     assert gate._spread(db, "unknown", uuid4()) == Decimal(0)
     db.get.return_value = None
     assert gate._spread(db, "binance", uuid4()) == Decimal(0)
+
+
+def _refused(result: gate.PureRiskResult) -> list[str]:
+    return [name for name, rule in result.rule_results.items() if gate.refused_the_order(rule)]
+
+
+_NOW = datetime(2026, 9, 20, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    "overrides,check",
+    [
+        ({"day_start_equity": Decimal("1030000")}, "daily_loss"),
+        ({"week_start_equity": Decimal("1050000")}, "weekly_loss"),
+        ({"peak_equity": Decimal("1070000")}, "peak_drawdown"),
+        ({"consecutive_losses": 4}, "consecutive_losses"),
+        ({"minutes_since_last_order": Decimal(5)}, "order_interval"),
+        ({"latest_candle_close_time": _NOW - timedelta(minutes=3)}, "data_delay"),
+    ],
+)
+def test_a_denial_at_the_normal_limit_names_the_check(overrides, check) -> None:
+    """Over the normal limit but not the hard one: the order is denied and the check is named,
+    while `passed`, which raises trading halts, stays True."""
+    result = gate._evaluate_conservative_v1(_state(**overrides))
+
+    assert (result.outcome, result.reason_code) == ("deny", "initial_threshold_breach")
+    assert _refused(result) == [check]
+    assert result.rule_results[check]["passed"] is True
+
+
+def test_open_risk_over_the_normal_limit_is_named_along_with_the_size_it_leaves() -> None:
+    result = gate._evaluate_conservative_v1(_state(existing_open_risk=Decimal("20000")))
+
+    assert result.outcome == "deny"
+    assert _refused(result) == ["quantity_calculation", "all_open_risk"]
+
+
+def test_an_allowed_order_has_no_reason_for_refusal() -> None:
+    assert _refused(gate._evaluate_conservative_v1(_state())) == []

@@ -16,6 +16,7 @@ from app.models.trading import TradeOrder
 from app.trading.application import (
     bot_evaluation,
     bot_lifecycle,
+    decision_history,
     emergency_stop,
     trading_halt,
 )
@@ -216,3 +217,25 @@ def test_a_bot_is_not_started_on_stale_prices(world) -> None:
         world.start()
 
     assert refused.value.code == "startup_validation_failed_data_freshness"
+
+
+def test_a_denial_at_the_normal_limit_shows_its_reason_and_halts_nothing(world) -> None:
+    # Three bars late: over the normal limit of two, within the hard limit of five.
+    world.breakout(ended=datetime.now(UTC) - BAR * 3)
+    world.start()
+
+    assert world.evaluate()["action"] == "denied"
+
+    (entry,) = decision_history.list_decisions(
+        world.db,
+        world.workspace_id,
+        world.bot,
+        outcomes=[],
+        from_time=None,
+        to_time=None,
+        limit=10,
+    ).items
+    assert entry.risk_reason_code == "initial_threshold_breach"
+    (check,) = entry.failed_checks
+    assert check.name == "data_delay" and set(check.detail) == {"bars"}
+    assert world.active_halts() == []

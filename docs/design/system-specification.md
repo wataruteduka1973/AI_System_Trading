@@ -220,9 +220,10 @@ flowchart TB
 | `min_order_interval_minutes` | 15 | 1 | ならない |
 | `max_data_delay_bars` | 2 | 5 | hard 超過(`data_delay`) |
 
-> **`rule_results[...].passed` は hard の基準**で付く(空売り・保有上限を除く)。初期値だけを超えた deny
-> (`reason_code=initial_threshold_breach`)では、`passed=false` の検査が 1 つも無い。そのため、判断の履歴と
-> `report_paper_performance.py` の拒否の内訳には、どの項目だったかが出ない(2026-12 時点の制限)。
+> **`rule_results[...].passed` は hard の基準**で付く(空売り・保有上限を除く)。halt の発動はこれを読む。
+> 初期値だけを超えた検査には、`passed` を変えずに `over_normal: true` を付ける。拒否の理由を読むときは
+> `risk_gate.refused_the_order(rule)` を使う(判断の履歴と `report_paper_performance.py`)。
+> この印が無い過去の記録(2026-12-24 より前)は、初期値での拒否の項目名を出せない。
 
 取引所別: Binance `stop_atr_multiplier=2.0`・`stop_spread_multiplier=3.0`・`fee_rate=0.001`・`order_limit_pct_of_available=0.10`・`btc_holding_cap_pct_of_equity=0.25`。OANDA `leverage_cap=3.0`・ATR 倍率 1.5。
 
