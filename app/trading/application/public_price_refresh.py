@@ -4,7 +4,8 @@ Public履歴の併用" extended 2026-09-30 to cover paper-trading signal input -
 prices only, never orders).
 
 Run by the trading worker right before each evaluation pass, for exactly the
-instruments and timeframes that running or paused bots need -- no separate
+instruments and timeframes that watched bots need (running, paused, or stopped
+with a position whose stop-loss is watched: `stop_monitoring`) -- no separate
 market-data worker. A 4h bot needs one request per closed bar, and
 `refresh_public_klines` skips the request until one is due, so polling every
 few seconds stays cheap.
@@ -32,6 +33,7 @@ from app.models.instruments import Instrument
 from app.models.market_data import InstrumentSpread
 from app.models.strategy import TradingBot
 from app.trading.application.backtest_replay import _HISTORY_WINDOW
+from app.trading.application.stop_monitoring import watched
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +52,7 @@ async def refresh_public_prices_for_active_bots(
         .join(TradingBot, TradingBot.instrument_id == Instrument.id)
         .join(Exchange, Exchange.id == Instrument.exchange_id)
         .where(
-            TradingBot.actual_state.in_(("running", "paused")),
+            watched(),
             Exchange.code == RESEARCH_EXCHANGE_CODE,
         )
         .distinct()
@@ -94,7 +96,7 @@ async def refresh_public_spreads_for_active_bots(
         .join(TradingBot, TradingBot.instrument_id == Instrument.id)
         .join(Exchange, Exchange.id == Instrument.exchange_id)
         .where(
-            TradingBot.actual_state.in_(("running", "paused")),
+            watched(),
             Exchange.code == RESEARCH_EXCHANGE_CODE,
         )
         .distinct()

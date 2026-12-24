@@ -11,15 +11,20 @@ from decimal import Decimal
 
 import pytest
 from app.models.audit import SystemEvent
-from app.models.strategy import RiskDecision, Signal
+from app.models.strategy import RiskDecision, Signal, TradingBot
 from app.models.trading import TradeOrder
+from app.monitoring import system_status
 from app.trading.application import (
     bot_evaluation,
+    bot_execution_loop,
     bot_lifecycle,
     decision_history,
     emergency_stop,
+    stop_monitoring,
     trading_halt,
+    worker_watchdog,
 )
+from app.trading.application.paper_provisioning import create_approved_bot
 from sqlalchemy import func, select
 
 import postgres_support
@@ -239,3 +244,128 @@ def test_a_denial_at_the_normal_limit_shows_its_reason_and_halts_nothing(world) 
     (check,) = entry.failed_checks
     assert check.name == "data_delay" and set(check.detail) == {"bars"}
     assert world.active_halts() == []
+
+
+def _stop(world) -> None:
+    bot_lifecycle.stop_bot(world.db, world.bot)
+
+
+def _emergency_stop_keeping_the_position(world) -> None:
+    emergency_stop.emergency_stop_bot(
+        world.db, world.bot, requested_by=world.owner.id, close_positions=False, reason="test"
+    )
+
+
+def _fail(world) -> None:
+    bot_lifecycle.fail_bot(world.db, world.bot, error_type="RuntimeError", consecutive_failures=5)
+
+
+@pytest.mark.parametrize(
+    "end_the_bot",
+    [_stop, _emergency_stop_keeping_the_position, _fail],
+    ids=["stopped", "emergency-stopped", "failed"],
+)
+def test_a_bot_that_no_longer_runs_is_still_stopped_out(bought, end_the_bot) -> None:
+    end_the_bot(bought)
+    state = bought.bot.actual_state
+    stop = bought.position().stop_price
+    bought.bar(108, 109, 103, 108)
+
+    bot_execution_loop.close_stopped_bots_at_stop(bought.db)
+
+    assert bought.position().status == "closed"
+    assert bought.orders()[1] == ("sell", "stop", stop)
+    assert "protective_exit.stop_loss" in bought.audit_actions()
+    assert (bought.bot.actual_state, bought.count(Signal)) == (state, 1)  # nothing evaluated
+
+
+def test_a_stopped_bot_acts_on_nothing_but_its_stop(bought) -> None:
+    _stop(bought)
+    for _ in range(20):
+        bought.bar(120, 121, 119, 120)
+    bought.bar(119, 119, 114, 115)  # a running bot would close here on the strategy's signal
+
+    bot_execution_loop.close_stopped_bots_at_stop(bought.db)
+
+    assert bought.position().status == "open"
+    assert (bought.count(Signal), bought.count(TradeOrder)) == (1, 1)
+
+
+def _is_among(world, condition) -> bool:
+    return world.bot.id in world.db.scalars(select(TradingBot.id).where(condition)).all()
+
+
+def _stalled(world) -> list[str]:
+    status = system_status.build_system_status(
+        world.db,
+        world.workspace_id,
+        now=datetime.now(UTC),
+        trading_stale_after=timedelta(minutes=5),
+        market_data_overdue_after=timedelta(minutes=5),
+    ).trading_worker
+    assert status.status == ("stalled" if status.stalled_bots else "idle")
+    return status.stalled_bots
+
+
+def _silence(world) -> None:
+    world.run.heartbeat_at = datetime.now(UTC) - timedelta(hours=1)
+    world.db.commit()
+
+
+def test_a_stopped_bot_is_watched_only_while_it_holds_a_position(bought) -> None:
+    _stop(bought)
+    _silence(bought)
+
+    assert _is_among(bought, stop_monitoring.watched())  # so its prices are still fetched
+    assert _stalled(bought) == [bought.bot.name]  # nobody has checked the stop for an hour
+
+    bot_execution_loop.close_stopped_bots_at_stop(bought.db)  # no bar has reached the stop
+    assert (bought.position().status, _stalled(bought)) == ("open", [])
+
+    bought.bar(108, 109, 103, 108)
+    bot_execution_loop.close_stopped_bots_at_stop(bought.db)
+    _silence(bought)
+
+    assert not _is_among(bought, stop_monitoring.watched())
+    assert _stalled(bought) == []
+    assert (
+        worker_watchdog.find_stalled_bots(
+            bought.db,
+            now=datetime.now(UTC),
+            stale_after=timedelta(minutes=5),
+            workspace_id=bought.workspace_id,
+        )
+        == []
+    )
+
+
+def test_a_running_bot_on_the_same_position_looks_after_it_alone(bought) -> None:
+    _stop(bought)
+    assert _is_among(bought, stop_monitoring.stopped_but_holding())
+    other = create_approved_bot(
+        bought.db,
+        bought.workspace_id,
+        bought.account,
+        bought.instrument,
+        bot_name="second",
+    )
+
+    bot_lifecycle.start_bot(bought.db, other)
+
+    assert not _is_among(bought, stop_monitoring.stopped_but_holding())
+
+
+def test_a_stop_check_that_fails_keeps_the_position_and_shows_as_stalled(
+    bought, monkeypatch
+) -> None:
+    _stop(bought)
+    _silence(bought)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no price")
+
+    monkeypatch.setattr(bot_evaluation, "_close_at_stop", broken)
+
+    assert bot_execution_loop.close_stopped_bots_at_stop(bought.db) == 0
+    assert bought.position().status == "open"
+    assert _stalled(bought) == [bought.bot.name]

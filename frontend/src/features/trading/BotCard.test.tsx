@@ -193,3 +193,36 @@ it('totals each currency on its own line and counts running bots and positions',
   expect(screen.getByText('USDT口座 a1(btcusdt-4h-donchian)')).toBeInTheDocument()
   expect(screen.getByText('1,000 USDT')).toBeInTheDocument()
 })
+
+const renderStopped = (stopPrice: string | null) =>
+  render(
+    <ul>
+      <BotCard
+        bot={{ ...bot, desired_state: 'stopped', actual_state: 'stopped' }}
+        overview={overview({
+          position: {
+            side: 'long',
+            quantity: '2',
+            average_entry_price: '100',
+            mark_price: '110',
+            unrealized_pnl: '20',
+            stop_price: stopPrice,
+            opened_at: null,
+          },
+        })}
+        latestRun={undefined}
+        onCommand={() => undefined}
+        onConfirmStop={() => undefined}
+      />
+    </ul>,
+  )
+
+it('says what still happens to the position of a stopped bot', () => {
+  renderStopped('92.5')
+  expect(screen.getByText(/停止中ですが、この建玉の損切りは監視を続けます/)).toBeInTheDocument()
+})
+
+it('warns that a stopped bot does nothing for a position without a stop', () => {
+  renderStopped(null)
+  expect(screen.getByText('この建玉には損切りがなく、停止中は決済されません。')).toBeInTheDocument()
+})

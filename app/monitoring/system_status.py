@@ -103,7 +103,8 @@ def _trading_worker(
         )
     ]
     return TradingWorkerStatus(
-        status="idle" if not active else ("stalled" if stalled else "ok"),
+        # A stopped bot with a position is still watched, so it can be stalled with none active.
+        status="stalled" if stalled else ("ok" if active else "idle"),
         active_bots=active,
         last_heartbeat_age_seconds=_age_seconds(now, newest),
         stalled_bots=stalled,

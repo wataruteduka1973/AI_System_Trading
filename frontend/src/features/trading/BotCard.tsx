@@ -102,6 +102,13 @@ export default function BotCard({
           overview && <span className="panel-description">建玉なし</span>
         )}
       </p>
+      {bot.desired_state === 'stopped' && position && (
+        <p className="panel-description">
+          {position.stop_price !== null
+            ? '停止中ですが、この建玉の損切りは監視を続けます(戦略の合図による決済はしません)。'
+            : 'この建玉には損切りがなく、停止中は決済されません。'}
+        </p>
+      )}
       <div className="bot-card-foot">
         <span className="panel-description">
           {latestSignal
