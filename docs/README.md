@@ -16,6 +16,9 @@
 | [design/system-specification.md](design/system-specification.md) | システム仕様書。プロセス構成、モジュール、ER 図、取引パイプライン、Risk Gate の式、halt、注文・台帳、通知、バックテスト、認証、設定、テスト |
 | [design/api/reference.md](design/api/reference.md) | **API リファレンス(自動生成)**。全エンドポイントの権限・パラメータ・応答 |
 | [design/database/schema-reference.md](design/database/schema-reference.md) | **DB リファレンス(自動生成)**。全テーブルの列・キー・索引 |
+| [development/testing.md](development/testing.md) | テスト・lint・型検査の手順、Docker でのテスト |
+| [development/dependencies-and-release.md](development/dependencies-and-release.md) | 依存の更新、CI の対応、main の保護、リリース |
+| [development/local-data.md](development/local-data.md) | ログイン後の画面の確認、バックテスト用データの取得 |
 | [quality/definition-of-done.md](quality/definition-of-done.md) | 完了の条件 |
 
 自動生成の2つは直接編集しません。ルート・スキーマ・モデルを変えたら、次で再生成します
@@ -29,7 +32,7 @@ python scripts/generate_reference_docs.py
 
 | 場所 | 内容 |
 |---|---|
-| [architecture/](architecture/) | 現在の構造と、長期のロードマップ・承認ゲート |
+| [architecture/](architecture/) | 守るべき設計の原則と、長期のロードマップ・承認ゲート |
 | [decisions/](decisions/) | ADR(重要な設計判断とその理由) |
 | [plans/README.md](plans/README.md) | 機能ごとの計画書と、検証メモ(バックテスト・ウォークフォワードなど)の索引 |
 | [knowledge/](knowledge/) | 過去の不具合・環境依存・ライブラリの罠。同じ間違いを避けるための記録 |

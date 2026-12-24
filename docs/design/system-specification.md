@@ -1,6 +1,6 @@
 # システム仕様書(開発者向け)
 
-> 対象: このリポジトリを読み書きする開発者・Agent。最終更新: 2026-10-12(Alembic `20261007_0011` / `docs/plans` の機能一式が main に入った時点)。
+> 対象: このリポジトリを読み書きする開発者・Agent。最終更新: 2026-12-24(Alembic `20261007_0011`)。
 > 非エンジニア向けの説明は [../overview/01-system-overview.md](../overview/01-system-overview.md)・[../overview/02-trading-logic.md](../overview/02-trading-logic.md)。
 > **API の全エンドポイントは [api/reference.md](api/reference.md)、全テーブルの列は [database/schema-reference.md](database/schema-reference.md)**(どちらもコードから自動生成。このファイルには複製しない)。
 
@@ -49,10 +49,10 @@ flowchart LR
 | API | `uvicorn app.main:app`(`fastapi dev`) | HTTP/JSON、OIDC ログイン、RBAC、WebSocket(`/ws/v1/market-stream`) | — |
 | market-data worker | `python -m app.market_data.worker` | 購読(`market_data_subscription`)の定期取得と、補完ジョブ(`backfill_job`)の実行。`market_data_lease` でリース+ハートビートし、複数起動に耐える | `WORKER_SCAN_INTERVAL_SECONDS`(2s)、`WORKER_LEASE_SECONDS`(90)、`WORKER_HEARTBEAT_INTERVAL_SECONDS`(15) |
 | trading worker | `python -m app.trading.worker` | ①`binance_public` の公開価格・板(bid/ask)を取得して `candle`/`instrument_spread` に保存 ②稼働中(`running`/`paused`)の全 Bot を 1 パス評価 | `BOT_EXECUTION_POLL_INTERVAL_SECONDS`(5s)。1 Bot の失敗は他を止めない。連続 5 回失敗した Bot は `failed` へ |
-| notification worker | `python -m app.notifications.worker` | Outbox を `FOR UPDATE SKIP LOCKED` で取り出し通知を配信。**5 分ごとに台帳照合**、各 Worker の停止監視(ウォッチドッグ) | `NOTIFICATION_POLL_INTERVAL_SECONDS`(5s)。メールは `SMTP_*` が揃うときだけ(`in_app` は常に動く) |
+| notification worker | `python -m app.notifications.worker` | Outbox を `FOR UPDATE SKIP LOCKED` で取り出し通知を配信。**5 分ごとに台帳照合**、各 Worker の停止監視(ウォッチドッグ、30 秒ごと) | `NOTIFICATION_POLL_INTERVAL_SECONDS`(5s)。メールは `SMTP_*` が揃うときだけ(`in_app` は常に動く) |
 | mock OIDC | `scripts/mock_oidc_server.py` | ローカル専用のログイン用 IdP | `:9000`。本番相当の IdP は `OIDC_*` で指定 |
 
-- ローカル一括起動は `start-local.bat`(Windows)/ `start-local.sh`(macOS・Linux)→ `scripts/start_local.py`(API・Vite・3 Worker・mock OIDC。DB が Alembic head より古いと警告。`--no-trading-worker` あり)。
+- ローカル一括起動は `start-local.bat`(Windows)/ `start-local.sh`(macOS・Linux。macOS は CI で確かめていない)→ `scripts/start_local.py`(API・Vite・3 Worker・mock OIDC。DB が Alembic head より古いと警告。`--no-trading-worker` あり)。
 - Worker は **シグナル処理・エンジン生成・CLI を `__main__.py` に、スケジューリングを別モジュールに**置く(テスト容易性のため)。
 - 依存方向は `API/Worker → Application → Domain`、Application → Infrastructure。**Application 層は `HTTPException` を投げず、FastAPI のスキーマを返さない。** API 層に取引所固有ルールを書かない。
 
@@ -314,6 +314,7 @@ flowchart LR
 
 - ログイン: OIDC Authorization Code + PKCE(`/auth/login` → IdP → `/auth/callback`)。成功すると署名付き `session` Cookie(`HttpOnly`・`SameSite=Strict`、TTL 8h)。ログアウトと「全セッション失効」(`/auth/sessions/revoke`、Owner による他人の失効 `/auth/users/{id}/revoke-sessions`)があり、失効は `session_revocation` で管理(Alembic `0008`)。
 - 認可: ワークスペース内の **Viewer < Operator < Owner**。`rbac.require_viewer/operator/owner` を FastAPI の依存として使う。資源が他ワークスペースのものなら 404(存在を明かさない)。
+- OANDA の接続検証は、Practice API の口座一覧・口座サマリー・USD/JPY の銘柄を読み取るだけで、注文は送らない。
 - 秘密情報: 取引所の API キーは暗号化した Secret Store に置き、DB には `secret_ref` のみ。外部口座の ID は暗号化+ハッシュ+マスクで保持し、API には出さない。検証・接続変更は監査ログ(資格情報の値は含めない)。
 - 取引所アクセスの判定: `market_data/infrastructure/access.py` に集約。**`WorkspaceAccountSelection` を参照してよいのはこのファイルだけ**(アーキテクチャガードテストで強制)。公開 API の読み取り用には `access.readable_instrument_ids` を使う。
 - 入力は Pydantic で検証し、SQL は ORM/バインド変数のみ。クライアントログ(`/client-logs`)の受け口はサイズ・内容に制限がある。
@@ -321,18 +322,35 @@ flowchart LR
 
 ## 11. テストと品質ゲート
 
-| 種類 | 場所/コマンド | 備考 |
-|---|---|---|
-| 静的解析 | `ruff check .`、`ruff format --check .`、`mypy`(`pyproject.toml`、対象 `app` `scripts`) | |
-| Python テスト | `pytest`(既定は DB 不要のもの) | MagicMock/monkeypatch 中心の単体テスト |
-| 実 PostgreSQL テスト | `pytest -m postgres`(`WORKER_TEST_DATABASE_URL` が必要) | `worker_test_*` の使い捨て DB を作成→Alembic で migrate→終了時に DROP。CI の worker-storage ジョブが、DB の要らないテストと一緒に全テストを実行 |
-| フロント | `cd frontend && npm run lint && npx tsc -b && npx vitest run && npm run build` | vitest + jsdom |
-| 参照ドキュメントの鮮度 | `pytest tests/test_reference_docs.py` / `python scripts/generate_reference_docs.py --check` | API/DB リファレンスが古いと失敗 |
-| 完了条件 | [../quality/definition-of-done.md](../quality/definition-of-done.md) | |
+手元で実行する手順は [../development/testing.md](../development/testing.md)、完了の条件は
+[../quality/definition-of-done.md](../quality/definition-of-done.md)。
 
-取引の中心(評価サイクル・Risk Gate・損切り・停止・緊急停止)は、モックではなく実 DB で確かめる(`tests/test_trading_cycle_postgres.py`)。実 DB の準備は `tests/postgres_support.py` を使う。
+### テストの方針
 
-テストの書き方の作法: 実 DB テストはテストごとにテーブルを TRUNCATE するか、アサーションの範囲をテストが作った行に限定する(モジュール間のデータ漏れを避ける)。`ck_connection_secret_state`(verified の接続は `secret_ref` など必須)などの CHECK 制約はテストデータにも効く。`order` 系の行があると Alembic の downgrade 前に TRUNCATE が要る。
+- **取引の中心(評価サイクル・Risk Gate・損切り・停止・緊急停止)は、モックではなく実 DB で確かめる**
+  (`tests/test_trading_cycle_postgres.py`)。モックは、分岐の細かい条件を確かめるときに使う。
+- API は、HTTP の層をモックの問い合わせで、問い合わせそのものを実 DB で確かめる(2 層)。
+- 実 DB の準備は `tests/postgres_support.py` を使う。モジュールごとに空の DB を受け取り、終了時にスキーマごと
+  削除する。モジュール内でテストが共有するデータは、アサーションの範囲をテストが作った行に限る。
+  `ck_connection_secret_state`(verified の接続は `secret_ref` などが必須)などの CHECK 制約は、テストデータにも効く。
+- 経緯と判断は [../plans/test-and-ci-inventory.md](../plans/test-and-ci-inventory.md)。
+
+### CI(GitHub Actions)
+
+| ワークフロー | ジョブ | 内容 | マージの必須条件 |
+|---|---|---|---|
+| `ci.yml`(PR と `main`) | `backend` | ruff、ruff format、mypy(既定と `--platform win32`) | ○ |
+| | `worker-storage` | PostgreSQL 16 を立てて**全テスト**を 1 回で実行 | ○ |
+| | `frontend` | ESLint、Vitest、本番ビルド | ○ |
+| | `secret-scan` | gitleaks(現在のファイル) | ○ |
+| | `cross-platform (windows-latest)` | Windows で pytest | ○ |
+| | `dependency-audit` | ロックした依存の脆弱性スキャン | ×(コードと無関係に変わるため) |
+| `security.yml`(毎日 06:17 JST と手動) | | 脆弱性スキャン、gitleaks の**全履歴**スキャン(確認済みの例外は `.gitleaksignore`) | — |
+| `docs.yml`(`docs/**` の変更) | | Sphinx を警告なしでビルドし、`main` では GitHub Pages に公開 | — |
+| `release.yml`(`v*` タグ) | | パッケージと SBOM を作り GitHub Release(まだ使っていない) | — |
+
+Dependabot は週 1 回、Python のマイナー・パッチ更新と GitHub Actions をそれぞれ 1 件にまとめる
+(版を固定し合う `pydantic`/`pydantic-core`、`psycopg`/`psycopg-binary` は別グループ)。
 
 ## 12. 運用の入口(スクリプト)
 
@@ -347,6 +365,7 @@ flowchart LR
 | `scripts/fetch_binance_public_history.py` / `validate_public_history.py` | 公開履歴の取得と検証 |
 | `scripts/research/` | 戦略・時間足・出口方式の研究レポート |
 | `scripts/generate_reference_docs.py` | API/DB リファレンスの生成(`--check` で鮮度検査) |
+| `scripts/test_in_docker.py` | Docker の Linux + PostgreSQL で全テストを実行 |
 | `scripts/stream_soak_monitor.py` | WebSocket の長時間試験 |
 
 ## 13. 既知の制約と未実装

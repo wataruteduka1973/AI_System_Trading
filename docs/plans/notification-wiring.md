@@ -1,6 +1,6 @@
 # 通知の配線(取引停止を知らせる)
 
-状態: 実装済み(2026-10-07)。アプリ内通知の API(一覧・既読)は 2026-10-07 に追加。画面は次の単位。
+状態: 実装済み(2026-10-07)。アプリ内通知の API(一覧・既読)と画面([status-screens.md](status-screens.md))も実装済み。本文の「画面は未実装」は当時の記録。
 
 対象: ロードマップ Horizon 5 の「Event Log、Outbox、Notification Worker」。土台(Outbox/Notification の ORM、
 SMTP アダプタ、配信ループ、Worker)は Horizon 5 グループ D(Unit 8)で作ってあったが、**発行元が1つも無く、

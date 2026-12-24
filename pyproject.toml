@@ -43,7 +43,7 @@ dependencies = [
 # is not requested: the engine uses SQLAlchemy's own connection pool (app/db/session.py),
 # nothing imports psycopg_pool.
 #
-# Exact versions are pinned in requirements-lock.txt (see README "依存関係の更新");
+# Exact versions are pinned in requirements-lock.txt (see docs/development/dependencies-and-release.md);
 # the ranges above only say what the code is allowed to run on.
 #
 # requests is imported directly (exception types caught around the OANDA SDK calls in
