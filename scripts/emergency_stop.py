@@ -14,6 +14,7 @@ from uuid import UUID
 
 from app.db.session import SessionLocal
 from app.models.strategy import TradingBot
+from app.models.workspace import Workspace
 from app.trading.application import emergency_stop
 
 
@@ -25,6 +26,10 @@ def main() -> int:
     parser.add_argument("--reason", default="operator script")
     args = parser.parse_args()
     with SessionLocal() as db:
+        # A mistyped id must say so: the operator is in a hurry, and a database traceback
+        # does not tell them that nothing was stopped.
+        if db.get(Workspace, args.workspace_id) is None:
+            parser.error("workspace not found; nothing was stopped")
         if args.bot_id is None:
             result = emergency_stop.emergency_stop_workspace(
                 db,

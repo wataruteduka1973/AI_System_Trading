@@ -201,7 +201,8 @@ def _row(label: str, summary: pp.CurveSummary, counts: pp.TradeCounts) -> str:
 
 
 def _position(symbol: str, quantity: Decimal, price: Decimal) -> str:
-    return f"{symbol} {quantity.normalize()} @ {price.normalize()}"
+    # ":f": normalize() alone prints a round number such as 60000 as "6E+4".
+    return f"{symbol} {quantity.normalize():f} @ {price.normalize():f}"
 
 
 def _report_group(name: str, bots: list[BotData], now: datetime, stride: timedelta) -> None:
