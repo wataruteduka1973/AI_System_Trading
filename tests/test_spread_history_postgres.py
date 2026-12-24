@@ -2,60 +2,25 @@
 sampled append in `record_spread_observation`). Opt-in like the other postgres tests: needs
 an EMPTY dedicated worker_test_* database, and leaves it empty."""
 
-import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from app.market_data.application.spread_tracking import record_spread_observation
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
+from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
-TEST_URL = os.environ.get("WORKER_TEST_DATABASE_URL")
-pytestmark = [
-    pytest.mark.postgres,
-    pytest.mark.skipif(not TEST_URL, reason="Requires dedicated WORKER_TEST_DATABASE_URL"),
-]
-ROOT = Path(__file__).resolve().parents[1]
+import postgres_support
+from postgres_support import migrate
+
+pytestmark = postgres_support.marks
 START = datetime(2026, 10, 1, 0, 0, 0, tzinfo=UTC)
-
-
-def migrate(engine, revision, downgrade=False):
-    config = Config(str(ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(ROOT / "alembic"))
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        (command.downgrade if downgrade else command.upgrade)(config, revision)
 
 
 @pytest.fixture(scope="module")
 def engine():
-    url = make_url(TEST_URL)
-    if not (url.database or "").startswith("worker_test_"):
-        pytest.fail("Refusing non-test database; name must start with worker_test_")
-    engine = create_engine(url, connect_args={"connect_timeout": 5})
-    with engine.connect() as connection:
-        if connection.scalar(
-            text(
-                "SELECT count(*) FROM information_schema.tables "
-                "WHERE table_schema NOT IN ('pg_catalog','information_schema')"
-            )
-        ):
-            pytest.fail("Refusing a non-empty test database; use a fresh worker_test_* database")
-    migrate(engine, "head")
-    try:
-        yield engine
-    finally:
-        migrate(engine, "base", downgrade=True)
-        with engine.connect() as connection:
-            connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
-            connection.commit()
-        engine.dispose()
+    yield from postgres_support.scratch_engine()
 
 
 @pytest.fixture

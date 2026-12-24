@@ -5,6 +5,8 @@ A module makes its own `sessions` fixture from `scratch_sessions`::
     @pytest.fixture(scope="module")
     def sessions():
         yield from postgres_support.scratch_sessions()
+
+Every module gets an empty database and leaves it empty, so they can run in one session.
 """
 
 import os
@@ -27,7 +29,7 @@ marks = [
 ]
 
 
-def _migrate(engine: Engine, revision: str, *, downgrade: bool = False) -> None:
+def migrate(engine: Engine, revision: str = "head", *, downgrade: bool = False) -> None:
     config = Config(str(ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(ROOT / "alembic"))
     with engine.begin() as connection:
@@ -35,9 +37,9 @@ def _migrate(engine: Engine, revision: str, *, downgrade: bool = False) -> None:
         (command.downgrade if downgrade else command.upgrade)(config, revision)
 
 
-def scratch_sessions() -> Iterator[sessionmaker[Session]]:
-    """A session factory on the migrated, empty test database, which is left empty again.
-    Refuses a database that is not a dedicated `worker_test_*` one or already holds tables."""
+def empty_test_engine() -> Engine:
+    """An engine on the test database. Refuses one that is not a dedicated `worker_test_*`
+    database, or that already holds tables."""
     assert TEST_URL is not None
     url = make_url(TEST_URL)
     if not (url.database or "").startswith("worker_test_"):
@@ -51,14 +53,29 @@ def scratch_sessions() -> Iterator[sessionmaker[Session]]:
             )
         ):
             pytest.fail("Refusing a non-empty test database; use a fresh worker_test_* database")
-    _migrate(engine, "head")
-    yield sessionmaker(engine, autoflush=False, expire_on_commit=False)
+    return engine
+
+
+def drop_schema(engine: Engine) -> None:
+    """Leaves the database empty whatever rows the tests left. A downgrade would refuse a table
+    holding paper orders; the downgrades themselves are checked in test_migrations_roundtrip.py."""
     with engine.begin() as connection:
-        connection.execute(
-            text("TRUNCATE fx.workspace, fx.instrument, fx.outbox_event, fx.system_event CASCADE")
-        )
-    _migrate(engine, "base", downgrade=True)
-    with engine.connect() as connection:
+        connection.execute(text("DROP SCHEMA IF EXISTS fx CASCADE"))
         connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
-        connection.commit()
-    engine.dispose()
+
+
+def scratch_engine() -> Iterator[Engine]:
+    """An engine on the migrated test database, emptied afterwards."""
+    engine = empty_test_engine()
+    try:
+        migrate(engine)
+        yield engine
+    finally:
+        drop_schema(engine)
+        engine.dispose()
+
+
+def scratch_sessions() -> Iterator[sessionmaker[Session]]:
+    """`scratch_engine` as a session factory."""
+    for engine in scratch_engine():
+        yield sessionmaker(engine, autoflush=False, expire_on_commit=False)

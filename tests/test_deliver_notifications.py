@@ -21,8 +21,6 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from app.models.audit import OutboxEvent, SystemEvent
 from app.models.notifications import Notification
 from app.models.strategy import TradingHalt
@@ -30,9 +28,9 @@ from app.models.workspace import AppUser, UserMembership, Workspace
 from app.notifications.application import deliver_notifications as deliver
 from app.notifications.application.recipients import NOTIFIED_ROLES, workspace_member_recipients
 from app.trading.application.trading_halt import HaltScope, activate_or_escalate
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import select, text
+
+import postgres_support
 
 TEST_URL = os.environ.get("WORKER_TEST_DATABASE_URL")
 _requires_postgres = pytest.mark.skipif(
@@ -43,39 +41,13 @@ pytestmark = pytest.mark.postgres
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _migrate(engine) -> None:
-    config = Config(str(ROOT / "alembic.ini"))
-    config.set_main_option("script_location", str(ROOT / "alembic"))
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        command.upgrade(config, "head")
-
-
 @pytest.fixture(scope="module")
 def pg_sessionmaker():
-    """Module-scoped: migrates a fresh `worker_test_*` database to head once,
-    truncates the two tables these tests touch between tests (see
-    `pg_session` below) rather than re-migrating per test."""
-    if not TEST_URL:
+    """Module-scoped, one migrated database for the tests below (`pg_session` truncates between
+    them). Skips here because only some tests of this module need it."""
+    if not postgres_support.TEST_URL:
         pytest.skip("Requires dedicated WORKER_TEST_DATABASE_URL")
-    url = make_url(TEST_URL)
-    if not (url.database or "").startswith("worker_test_"):
-        pytest.fail("Refusing non-test database; name must start with worker_test_")
-    engine = create_engine(url, connect_args={"connect_timeout": 5})
-    with engine.connect() as connection:
-        if connection.scalar(
-            text(
-                "SELECT count(*) FROM information_schema.tables "
-                "WHERE table_schema NOT IN ('pg_catalog','information_schema')"
-            )
-        ):
-            pytest.fail("Refusing a non-empty test database; use a fresh worker_test_* database")
-    _migrate(engine)
-    yield sessionmaker(engine, autoflush=False, expire_on_commit=False)
-    with engine.begin() as connection:
-        connection.execute(text("DROP SCHEMA IF EXISTS fx CASCADE"))
-        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
-    engine.dispose()
+    yield from postgres_support.scratch_sessions()
 
 
 @pytest.fixture
