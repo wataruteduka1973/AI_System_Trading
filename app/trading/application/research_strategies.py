@@ -7,17 +7,18 @@ before looking at results, not tuned ones.
 This list only drives the research scripts. Which strategies a live/paper bot
 can run is decided separately, from its stored strategy definition, by
 `live_strategies.resolve_live_strategy`.
+
+The candidates that were evaluated and rejected (EMA crossover, RSI mean reversion, confluence
+filters) were removed; their results are in docs/plans/rolling-walk-forward.md and
+confluence-filters.md, and their code in the git history.
 """
 
 from collections.abc import Sequence
-from decimal import Decimal
 
 from app.models.market_data import Candle
 from app.trading.application.backtest_replay import BacktestSignalGenerator
 from app.trading.application.donchian_breakout_signal import generate_donchian_breakout_signal
 from app.trading.application.dummy_signal import generate_dummy_signal
-from app.trading.application.ema_trend_signal import generate_ema_trend_signal
-from app.trading.application.rsi_mean_reversion_signal import generate_rsi_mean_reversion_signal
 from app.trading.application.signal_action import SignalAction
 
 
@@ -25,17 +26,8 @@ def _donchian_55_20(candles: Sequence[Candle]) -> SignalAction:
     return generate_donchian_breakout_signal(candles, entry_period=55, exit_period=20)
 
 
-def _rsi2_10_70(candles: Sequence[Candle]) -> SignalAction:
-    return generate_rsi_mean_reversion_signal(
-        candles, rsi_period=2, oversold=Decimal(10), exit_level=Decimal(70)
-    )
-
-
 RESEARCH_STRATEGIES: dict[str, BacktestSignalGenerator] = {
     "dummy_sma5": generate_dummy_signal,
-    "ema_trend": generate_ema_trend_signal,
     "donchian_20_10": generate_donchian_breakout_signal,
     "donchian_55_20": _donchian_55_20,
-    "rsi14_30_70": generate_rsi_mean_reversion_signal,
-    "rsi2_10_70": _rsi2_10_70,
 }

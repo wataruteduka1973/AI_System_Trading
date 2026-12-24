@@ -129,7 +129,7 @@ _HISTORY_WINDOW = risk_gate._ATR_HISTORY_CANDLES
 candles[:i+1]` used to copy a growing, unbounded prefix on every one of an N-bar
 run's iterations (O(N^2) total). Matches `risk_gate._ATR_HISTORY_CANDLES` (see
 that constant's own docstring for its current value and history -- raised
-2026-09-28 from 100 to 260 for `ema_trend_signal.py`'s EMA(200) filter). A
+2026-09-28 from 100 to 260 for an EMA(200) filter, since removed; kept at 260). A
 custom `signal_generator` that needs a longer lookback than this is not
 supported by `run_replay` today -- raise `risk_gate._ATR_HISTORY_CANDLES`
 itself (not just a call-site slice here) if one is added, since the ATR window

@@ -1,5 +1,5 @@
-"""Donchian channel breakout (2026-09-30, per user request) -- the second
-hand-crafted candidate after `ema_trend_signal.py`, evaluated with the rolling
+"""Donchian channel breakout (2026-09-30, per user request) -- a
+hand-crafted candidate, evaluated with the rolling
 walk-forward in `backtest_walk_forward.run_rolling_walk_forward`.
 
 **Classic Turtle parameters, fixed in advance**: 20-bar entry / 10-bar exit
@@ -15,15 +15,14 @@ The current bar is excluded from its own channel (otherwise a close could
 never exceed a channel that contains its own high). A close is used rather
 than an intrabar touch because `backtest_fill` fills at the bar's close.
 
-**Breakout-*event* detection, like `ema_trend_signal.py`**: a signal fires
+**Breakout-*event* detection**: a signal fires
 only on the first bar of a breakout, not on every bar that stays outside the
 channel. `backtest_replay.run_replay` treats a same-direction "buy" while long
 as adding to the position, so re-signalling every bar of a trend would
-pyramid on each bar; see `ema_trend_signal.py`'s docstring for the full
-reasoning. A later breakout after at least one non-breakout bar is a new
+pyramid on each bar. A later breakout after at least one non-breakout bar is a new
 event and may add to an open long.
 
-**The exit is not trend-filtered**: as with `ema_trend_signal.py`, the
+**The exit is not trend-filtered**: the
 opposing "sell" is the only way a position exits in this engine (no simulated
 stop-loss), so it must always be able to fire. On Binance a "sell" while flat
 is simply denied by the Risk Gate's `binance_no_short` check.

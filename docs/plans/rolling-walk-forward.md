@@ -1,5 +1,7 @@
 # Rolling walk-forward (複数区間検証)
 
+> **注(2026-12-24)**: 不採用になった戦略(EMA 交差、RSI 逆張り、複合指標)のコードと、`scripts/research/evaluate_confluence.py` は削除した。以下の手順でそれらを再現するには、削除前のコミット(`git log -- app/trading/application/confluence_signal.py` で探せる)に戻る。
+
 ## 目的
 
 `backtest_walk_forward.run_walk_forward` は70/30の単一分割しか持たず、

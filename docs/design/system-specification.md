@@ -188,7 +188,7 @@ flowchart TB
   - **買い**: 最新確定足の終値が、直前 `entry_period` 本の最高値を超え、かつ**その前の足は超えていない**(最初の足だけ)。
   - **売り**: 終値が直前 `exit_period` 本の最安値を割る。
   - それ以外は `hold`。
-- 研究用の戦略(`ema_trend_signal` `rsi_mean_reversion_signal` `confluence_signal` `dummy_signal`)はバックテスト/比較のためのもので、**Bot の作成画面・API は承認済みの戦略/時間足でしか作れない**(`paper_provisioning.APPROVED_*`)。
+- 研究用の戦略(`dummy_signal` と、Donchian の別パラメータ)はバックテスト/比較のためのもので(不採用になった EMA 交差・RSI 逆張り・複合指標は削除。コードは Git の履歴にある)、**Bot の作成画面・API は承認済みの戦略/時間足でしか作れない**(`paper_provisioning.APPROVED_*`)。
 - 新しい戦略を追加するときは、バックテスト(§9)で検証してから `live_strategies` に載せる。検証の道のりと結論は `docs/plans/{rolling-walk-forward,multi-asset-diversification,decision-timeframes,stop-monitoring-timeframes,confluence-filters}.md`。
 
 ### 4.3 損切り(`bot_evaluation`)

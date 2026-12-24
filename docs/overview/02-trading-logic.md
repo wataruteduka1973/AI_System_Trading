@@ -141,7 +141,8 @@ flowchart TB
 | 損切りを、より細かい足で監視する | 損益は変わらない(気づくまでの速さが変わるだけ)。判断は4時間足のまま |
 | 判断に使う時間足(1時間〜1日) | 見ている**期間の長さ**が重要。4時間・約9日が、安定した帯に入る |
 | 複数銘柄に分けて運用 | 単独のBTCより、6銘柄の均等配分のほうが、最大の下落が小さい(8.8% → 5.8%) |
-| 複数の指標で絞り込む | 採用せず |
+| EMA の交差、RSI の逆張り | 採用せず(コードは削除) |
+| 複数の指標で絞り込む | 採用せず(コードは削除) |
 
 詳しい数字と条件は、それぞれ `docs/plans/` の検証メモ(`rolling-walk-forward.md`、`multi-asset-diversification.md`、`decision-timeframes.md`、`stop-monitoring-timeframes.md`、`confluence-filters.md`)にあります。
 

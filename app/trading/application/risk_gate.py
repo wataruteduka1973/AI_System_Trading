@@ -163,7 +163,9 @@ Wilder's method. 100 was the original judgment call (not derived from a
 formula): enough bars that the seed's influence has decayed by roughly
 (13/14)^85, without an unbounded query.
 
-Raised to 260, 2026-09-28: `app/trading/application/ema_trend_signal.py`'s
+Raised to 260, 2026-09-28, for a candidate strategy that has since been removed. Kept at 260:
+ATR depends on how much history it is given, so lowering it would change live and backtest
+results. The original reason: that strategy's
 EMA(200) trend filter needs at least 200 candles to seed plus one more for its
 own crossover-detection comparison (201), and `backtest_replay.run_replay`
 hands `signal_generator` exactly this constant's value each bar (see that
