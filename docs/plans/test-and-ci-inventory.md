@@ -33,8 +33,10 @@ Risk Gate、停止)が、DB の応答を順番に決め打ちするモックで�
 
 ## 残っている宿題
 
-- 運用で使うスクリプト(`scripts/emergency_stop.py`、`scripts/report_paper_performance.py`、
-  `scripts/check_paper_parity.py`)に、テストが無い。サーバーに載せる前に、緊急停止から足すのがよい。
+- 運用で使うスクリプト(緊急停止、成績の報告、一致確認)のテストは追加した(2026-12-24、
+  `tests/test_emergency_stop_script_postgres.py`・`tests/test_paper_report_scripts_postgres.py`)。成績の報告が
+  きりのよい価格を `6E+4` のように表示する不具合が見つかり、直した。
+  あわせて、緊急停止でワークスペースの ID を打ち間違えると例外の出力で終わっていたのを、「見つからない。何も止めていない」と出すようにした。
 - macOS での動作は、どこでも確かめていない([cross-platform.md](cross-platform.md))。
 - テストで出る将来の非推奨警告: `starlette.testclient` の `httpx`(`httpx2` への移行)、
   `python-binance` が使う `websockets` の古い API。次に依存を大きく上げるときに確かめる。
