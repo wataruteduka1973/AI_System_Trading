@@ -146,12 +146,12 @@ pycparser==3.0 ; implementation_name != 'PyPy' and platform_python_implementatio
     # via cffi
 pycryptodome==4.8.0
     # via python-binance
-pydantic==2.14.3
+pydantic==2.14.4
     # via
     #   ai-system-trading (pyproject.toml)
     #   fastapi
     #   pydantic-settings
-pydantic-core==2.50.4
+pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.4
     # via ai-system-trading (pyproject.toml)
