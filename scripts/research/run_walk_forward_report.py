@@ -12,7 +12,7 @@ equity, so it also counts a position still held at the window's end (marked
 
 Run: python scripts/research/run_walk_forward_report.py [--symbol BTCJPY]
      [--timeframes 15m,1h,4h] [--train-days 90] [--test-days 30]
-     [--strategies ema_trend,rsi14_30_70]
+     [--strategies donchian_55_20,dummy_sma5]
 """
 
 import argparse

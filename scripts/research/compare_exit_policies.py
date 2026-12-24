@@ -17,7 +17,7 @@ Risk Gate -- through every test window.
 Research only: nothing is persisted.
 
 Run: python scripts/research/compare_exit_policies.py [--symbol BTCUSDT] [--timeframe 4h]
-     [--strategies donchian_55_20,donchian_20_10,ema_trend]
+     [--strategies donchian_55_20,donchian_20_10]
 """
 
 import argparse
@@ -61,7 +61,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--symbol", default="BTCUSDT")
     parser.add_argument("--timeframe", default="4h")
-    parser.add_argument("--strategies", default="donchian_55_20,donchian_20_10,ema_trend")
+    parser.add_argument("--strategies", default="donchian_55_20,donchian_20_10")
     args = parser.parse_args()
     names = args.strategies.split(",")
     unknown = set(names) - set(RESEARCH_STRATEGIES)

@@ -1,5 +1,7 @@
 # 複数インジケーターによるエントリーの絞り込み (confluence filters)
 
+> **注(2026-12-24)**: 不採用になった戦略(EMA 交差、RSI 逆張り、複合指標)のコードと、`scripts/research/evaluate_confluence.py` は削除した。以下の手順でそれらを再現するには、削除前のコミット(`git log -- app/trading/application/confluence_signal.py` で探せる)に戻る。
+
 ## 目的
 
 4h donchian_55_20 / 損切りのみ(`docs/plans/rolling-walk-forward.md` の決済方針の比較で最良)を土台に、
