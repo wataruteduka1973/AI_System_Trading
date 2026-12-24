@@ -27,7 +27,7 @@
 | [worker-failure-handling.md](worker-failure-handling.md) | トレーディングWorkerの失敗(Botを `failed` に、Worker停止の検知と通知) | 実装済み(2026-10-07) |
 | [notification-wiring.md](notification-wiring.md) | 取引停止の通知(Outbox・再送・Owner/Operatorへ) | 実装済み(2026-10-07)。アプリ内通知の画面は status-screens.md |
 | [emergency-stop.md](emergency-stop.md) | 利用者の緊急停止(Botまたはワークスペース全体、解除はOwnerのみ) | 実装済み(2026-10-06)。通知は接続済み |
-| [paper-trading-server.md](paper-trading-server.md) | ペーパートレードを AWS Lambda(4時間ごとに1回実行)+ Neon の PostgreSQL で動かし続ける | 2026-12-24 に EC2 + RDS から構成を変更(月 ほぼ0円の見込み)。計画書の確認待ち、実装は未着手 |
+| [paper-trading-server.md](paper-trading-server.md) | ペーパートレードを AWS Lambda(4時間ごとに1回実行)+ Neon の PostgreSQL で動かし続ける | 2026-12-24 に EC2 + RDS から構成を変更(月 ほぼ0円の見込み)。承認済み。Unit 0(利用者による AWS・Neon の準備)待ち、実装は未着手 |
 
 ## 一部完了・一部先送り
 
