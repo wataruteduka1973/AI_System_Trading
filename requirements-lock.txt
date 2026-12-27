@@ -54,7 +54,7 @@ dateparser==1.5.1
     # via python-binance
 defusedxml==0.7.1
     # via py-serializable
-fastapi==0.168.3
+fastapi==0.168.4
     # via ai-system-trading (pyproject.toml)
 filelock==4.7.0
     # via cachecontrol
@@ -155,7 +155,7 @@ pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.4
     # via ai-system-trading (pyproject.toml)
-pygments==2.21.0
+pygments==2.21.1
     # via
     #   pytest
     #   rich
@@ -186,7 +186,7 @@ pytz==2026.6
     # via dateparser
 pyyaml==6.0.5
     # via uvicorn
-regex==2026.12.19
+regex==2026.12.23
     # via dateparser
 requests==2.34.2
     # via
